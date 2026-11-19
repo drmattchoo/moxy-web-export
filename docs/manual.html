@@ -110,11 +110,12 @@ pre { font-family: 'IBM Plex Mono', monospace; font-size: 8.3pt; background: var
     <li><span class="n">1</span>Before you start</li>
     <li><span class="n">2</span>Download a sensor, step by step</li>
     <li><span class="n">3</span>Check and store the files</li>
-    <li><span class="n">4</span>Erase the sensor</li>
-    <li><span class="n">5</span>When something goes wrong</li>
-    <li><span class="n">6</span>Advanced settings and the console log</li>
-    <li><span class="n">7</span>Practise with demo mode</li>
-    <li><span class="n">8</span>One-page checklist</li>
+    <li><span class="n">4</span>The sensor clock: rule and process</li>
+    <li><span class="n">5</span>Erase the sensor</li>
+    <li><span class="n">6</span>When something goes wrong</li>
+    <li><span class="n">7</span>Advanced settings and the console log</li>
+    <li><span class="n">8</span>Practise with demo mode</li>
+    <li><span class="n">9</span>One-page checklist</li>
   </ol>
 
   <div class="box important" style="margin-top:18pt">
@@ -151,7 +152,7 @@ pre { font-family: 'IBM Plex Mono', monospace; font-size: 8.3pt; background: var
 
   <div class="box tip">
     <strong class="label">First time on a new computer?</strong>
-    <p>Practise once in demo mode (section 7). It uses a simulated sensor, so nothing can go wrong.</p>
+    <p>Practise once in demo mode (section 8). It uses a simulated sensor, so nothing can go wrong.</p>
   </div>
 </section>
 
@@ -191,7 +192,7 @@ pre { font-family: 'IBM Plex Mono', monospace; font-size: 8.3pt; background: var
       <figure><img src="img/03-connect.png" alt="Connected sensor details with clock difference highlighted in red"><figcaption>Example. The sensor clock here is 3.2 minutes slow, so the difference is shown in red.</figcaption></figure>
       <div class="box warn">
         <strong class="label">Clock difference in red?</strong>
-        <p>If the sensor clock and the computer clock differ by more than 2 minutes, the line turns red. The session times in the files will be off by that amount. Write the difference on the paper session log, and tell whoever looks after the sensors so the clock can be reset.</p>
+        <p>If the sensor clock and the computer clock differ by more than 2 minutes, the line turns red. The session times in the files will be off by that amount. Write the difference on the paper session log, carry on with the download, and then follow section 4 to reset the clock before the next recording.</p>
       </div>
     </div>
   </div>
@@ -202,7 +203,8 @@ pre { font-family: 'IBM Plex Mono', monospace; font-size: 8.3pt; background: var
       <h3>Download</h3>
       <p>Click <strong>Download data</strong>. A counter shows how many bytes have arrived. A full sensor can take a minute or two. Do not unplug the sensor or close the page while it runs.</p>
       <p>When it finishes, a table lists every recording session found, with its start and end time, duration, number of rows and the first and last SmO<sub>2</sub> values. The files are then saved automatically, and the sensor is released.</p>
-      <figure class="mid"><img src="img/04-download.png" alt="Download step with a table of four sessions"><figcaption>Each row is one recording session. A pause of more than 30 minutes starts a new session.</figcaption></figure>
+      <figure class="mid"><img src="img/04-download.png" alt="Download step with a table of four sessions"><figcaption>Each row is one recording session. A pause of more than 30 minutes starts a new session. Because this sensor's clock is more than 2 minutes off, an extra column shows each start moved onto the computer's clock.</figcaption></figure>
+      <p>Under the table, the page also says how many short recordings (under 30 rows) were left out. If that number is not what you expect, tell the maintainer before erasing.</p>
     </div>
   </div>
 
@@ -225,7 +227,7 @@ pre { font-family: 'IBM Plex Mono', monospace; font-size: 8.3pt; background: var
   <table>
     <tr><th style="width:42%">File</th><th>What it is</th></tr>
     <tr><td class="mono">raw_gd_20261029_120001.txt</td><td>The exact data the sensor sent, untouched. Keep it: it is the original record.</td></tr>
-    <tr><td class="mono">device_info_20261029_120001.txt</td><td>Sensor firmware, clock, battery, update mode, app version and download time.</td></tr>
+    <tr><td class="mono">device_info_20261029_120001.txt</td><td>Sensor firmware, battery, update mode, app version, download time, and the sensor and computer clocks with the difference between them (<code>clock_offset_seconds</code>).</td></tr>
     <tr><td class="mono">session_2026-10-27_090501.csv</td><td>One file per recording session, named by its start date and time. Opens in Excel, R, SPSS or Python.</td></tr>
   </table>
   <p>The number in the <code>raw_gd</code> and <code>device_info</code> names is the date and time of the download.</p>
@@ -242,14 +244,45 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
   <div class="box important">
     <p>For <strong>every session</strong> in the table, check that the <strong>start time</strong> and <strong>duration</strong> match what was written on the paper session log (allowing for any clock difference you noted). Sessions from other participants or earlier tests may also be on the sensor; note which session belongs to this participant.</p>
   </div>
-  <p>If a session is missing, or the times do not match, <strong>do not erase the sensor</strong>. Keep the folder and contact the maintainer (section 5).</p>
+  <p>If a session is missing, or the times do not match, <strong>do not erase the sensor</strong>. Keep the folder and contact the maintainer (section 6).</p>
 
   <h3>Copy to study storage</h3>
   <p>Copy the whole folder, unchanged, to the study's secure storage location as set out in your study protocol. Do not rename files inside it or edit the CSV files; work on copies instead.</p>
 </section>
 
 <section>
-  <h2>4. Erase the sensor</h2>
+  <h2>4. The sensor clock: rule and process</h2>
+  <p>The sensor stamps every reading with its <strong>own clock</strong>. The files keep those times exactly as recorded (the same as the old Terminal script), so a sensor clock that is wrong makes every session time wrong by the same amount. This app <strong>reads</strong> the clock every time you connect, but it never changes anything on the sensor.</p>
+
+  <h3>The rule</h3>
+  <table>
+    <tr><th style="width:24%">Difference shown in step 3</th><th style="width:34%">What it means</th><th>What to do</th></tr>
+    <tr><td>2 minutes or less</td><td>Within tolerance.</td><td>Nothing.</td></tr>
+    <tr><td><strong>More than 2 minutes</strong> (red)</td><td>Session times in the files are off by that amount.</td><td>Write the difference on the paper session log. Download as normal. Reset the sensor clock (below) before the next recording.</td></tr>
+    <tr><td>“Could not read the sensor clock”</td><td>The app could not read the clock's format.</td><td>Compare the two clocks shown by eye, write the difference on the paper log, and tell the maintainer.</td></tr>
+  </table>
+
+  <h3>What the app records for you</h3>
+  <ul>
+    <li><code>device_info</code> in every export folder holds the sensor clock, the computer clock at the same moment, and <code>clock_offset_seconds</code>: sensor minus computer, in seconds. A negative number means the sensor is slow.</li>
+    <li>When the difference is more than 2 minutes, the session table adds a <strong>Start, corrected</strong> column: each start moved onto the computer's clock. Use it when comparing with the paper session log.</li>
+  </ul>
+
+  <h3>Process: keeping the clock right</h3>
+  <ol>
+    <li><strong>Check the computer's own clock.</strong> In the computer's date and time settings, “Set time automatically” should be on. The app compares the sensor against this clock.</li>
+    <li><strong>Check at the start of each testing day.</strong> Before the first recording, open the app, fill in steps 1 and 2, click <strong>Connect sensor</strong> and read the Difference line. Then close the page; nothing is downloaded or changed.</li>
+    <li><strong>Download before you reset.</strong> Never reset the sensor clock while recordings that have not been downloaded are still on it. Downloading first saves the difference with those recordings, so their times can still be corrected later.</li>
+    <li><strong>Reset the clock</strong> with Moxy's own set-up software on a computer, following Moxy's instructions, or ask the maintainer to do it. Close that software before using this app again: only one program can use the sensor at a time.</li>
+    <li><strong>Confirm.</strong> Connect in this app again: the difference should now be 2 minutes or less.</li>
+  </ol>
+
+  <h3>Correcting times in analysis</h3>
+  <p>Computer time ≈ sensor time − <code>clock_offset_seconds</code>, if the clock was not reset between recording and download. Clocks drift, so this is approximate: the CSV files keep the sensor times, and any correction belongs in the analysis.</p>
+</section>
+
+<section>
+  <h2>5. Erase the sensor</h2>
   <p>Erasing deletes <strong>all</strong> recordings on the sensor, for every participant. It cannot be undone. Only erase when your study protocol says so, and only after:</p>
   <ul>
     <li>this page has saved the download (green message in step 5),</li>
@@ -278,12 +311,12 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
 </section>
 
 <section>
-  <h2>5. When something goes wrong</h2>
+  <h2>6. When something goes wrong</h2>
   <p>Messages appear in a coloured box under the step where the problem happened.</p>
   <figure class="narrow"><img src="img/07-error.png" alt="Connect step showing the sensor did not answer message"><figcaption>An error message under step 3.</figcaption></figure>
   <div class="box tip">
     <strong class="label">Contacting the maintainer</strong>
-    <p>Send: the export folder (if one was made), the saved console log (section 6), the computer type (Mac or Windows) and browser, and the exact message on screen.</p>
+    <p>Send: the export folder (if one was made), the saved console log (section 7), the computer type (Mac or Windows) and browser, and the exact message on screen.</p>
   </div>
   <table>
     <thead><tr><th>Message</th><th>What to do</th></tr></thead>
@@ -292,7 +325,7 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
     <tr><td class="msg">The sensor is in use by another program. Close GoldenCheetah or any virtual machine, then try again.</td><td>Close GoldenCheetah, the Terminal script, other browser tabs with this page, and virtual machines. Then click Connect sensor again.</td></tr>
     <tr><td class="msg">The sensor did not answer. Unplug it, press its button once, plug it back in and try again. Use a data cable, not a charge-only cable.</td><td>Do exactly that. If it happens again, try another USB cable and another USB port.</td></tr>
     <tr><td class="msg">The sensor was unplugged. Plug it back in and click Connect sensor.</td><td>The cable came loose. If it happened during a download, whatever arrived was saved with a warning: do not erase. Reconnect and download again, adding <code>-R2</code> to the participant code.</td></tr>
-    <tr><td class="msg">No complete recordings were found. The raw file was saved; send it to the maintainer. Do not erase the sensor.</td><td>The sensor sent data but no session was long enough. Send the folder and the console log (section 6) to the maintainer. Do not erase.</td></tr>
+    <tr><td class="msg">No complete recordings were found. The raw file was saved; send it to the maintainer. Do not erase the sensor.</td><td>The sensor sent data but no session was long enough. Send the folder and the console log (section 7) to the maintainer. Do not erase.</td></tr>
     <tr><td class="msg">The download stopped before the sensor said it had finished.</td><td>The files were saved but may be incomplete. Do not erase. Connect and download again under a different participant code or date, for example add <code>-R2</code> to the participant code.</td></tr>
     <tr><td class="msg">A folder with this name already exists. Change the participant code or date.</td><td>This participant was already downloaded today. Check the existing folder. If you need a second download, change the participant code (for example <code>P007-R2</code>), then click <strong>Save files again</strong> or download again.</td></tr>
     <tr><td class="msg">Allow access to the save folder again.</td><td>The browser forgot its permission. Click <strong>Allow access</strong> in step 2 (or <strong>Save files again</strong> in step 5) and allow. Your downloaded data is kept in the page until you close it.</td></tr>
@@ -300,7 +333,7 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
 </section>
 
 <section>
-  <h2>6. Advanced settings and the console log</h2>
+  <h2>7. Advanced settings and the console log</h2>
   <p>Click <strong>Advanced</strong> at the bottom of the page. Change these settings only if the study protocol or the maintainer tells you to.</p>
   <table>
     <tr><th style="width:36%">Setting</th><th>Meaning</th></tr>
@@ -315,7 +348,7 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
 </section>
 
 <section>
-  <h2>7. Practise with demo mode</h2>
+  <h2>8. Practise with demo mode</h2>
   <p>Demo mode replaces the sensor with a simulated one, so you can try every step without a Moxy. Open:</p>
   <p class="mono" style="font-size:11.5pt;font-weight:700;color:var(--accent)">https://drmattchoo.github.io/moxy-web-export/?demo=1</p>
   <p>An orange banner reads <strong>Demo mode: simulated sensor</strong>. Everything else works as normal: the simulated sensor has four sessions and a clock that is 3 minutes slow.</p>
@@ -328,17 +361,18 @@ date,time,smo2_live,smo2_avg,thb,lap,extra
 </section>
 
 <section>
-  <h2>8. One-page checklist</h2>
+  <h2>9. One-page checklist</h2>
   <p>Print this page and keep it with the sensor.</p>
   <ul class="checklist">
     <h3>Before</h3>
     <li>GoldenCheetah, the Terminal script and virtual machines are closed</li>
     <li>Page open in Chrome or Edge: <span class="mono">drmattchoo.github.io/moxy-web-export</span></li>
     <li>Paper session log at hand</li>
+    <li>First recording of the day: sensor clock checked (difference 2 minutes or less)</li>
     <h3>Download</h3>
     <li>1 · Date, study code, participant code, year entered. Codes only, no names</li>
     <li>2 · Save folder shown (click Allow access if asked)</li>
-    <li>3 · Sensor connected. Clock difference noted on paper log if red</li>
+    <li>3 · Sensor connected. Clock difference noted on paper log if red (reset it after downloading: section 4)</li>
     <li>4 · Download data. Session table appears</li>
     <li>5 · Green “Saved N sessions” message</li>
     <h3>Check and store</h3>

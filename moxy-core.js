@@ -209,6 +209,8 @@
     return `USB vendor ${hex4(info.usbVendorId)} product ${hex4(info.usbProductId)}`;
   }
 
+  // The first seven lines match moxy_dump.py; the clock lines are added so
+  // the folder itself records how far the sensor clock was off.
   function deviceInfoText(info) {
     return [
       `firmware: ${info.firmware}`,
@@ -218,7 +220,26 @@
       `port: ${info.port}`,
       `script: ${VERSION}`,
       `downloaded_at: ${info.downloadedAt}`,
+      `computer_clock: ${info.computerClock}`,
+      `clock_offset_seconds: ${info.clockOffset == null ? 'unknown' : (info.clockOffset > 0 ? '+' : '') + info.clockOffset}`,
     ].join('\n') + '\n';
+  }
+
+  // ---- Sensor clock ----------------------------------------------------
+
+  const CLOCK_LIMIT_SECONDS = 120;
+
+  // Sensor clock minus computer clock, in whole seconds, or null.
+  function clockOffsetSeconds(deviceClock, pcClock) {
+    const sensor = parseSensorClock(deviceClock, pcClock);
+    return sensor ? Math.round((sensor - pcClock) / 1000) : null;
+  }
+
+  // A session start moved onto the computer's clock: sensor time - offset.
+  function correctedStart(session, offsetSeconds) {
+    const d = new Date(session[0].t - offsetSeconds * 1000);
+    return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+      `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   }
 
   // ---- Console protocol helpers -------------------------------------
@@ -276,5 +297,6 @@
     sessionCsv, sessionFilename, summarise, formatDuration,
     isValidCode, folderName, stamp, localIso, localIsoPrecise, portLabel, deviceInfoText,
     endsWithPrompt, gdComplete, cleanResponse, parseSensorClock,
+    CLOCK_LIMIT_SECONDS, clockOffsetSeconds, correctedStart,
   };
 });

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sensor clock: `device_info` records `computer_clock` and `clock_offset_seconds`; the session table adds a "Start, corrected" column when the clock is more than 2 minutes off. The user manual has a new section 4 with the clock rule and resync process.
+- The session table says how many short recordings (under the minimum rows) were left out, and shows same-day end times without the date so the table fits laptop screens.
+- `tools/moxy_probe.py`: read-only diagnostic download for troubleshooting on a computer with the sensor, with `tools/setup-mac.sh` and tests against a simulated sensor.
 - User manual (`docs/Moxy-Data-Export-User-Manual.pdf`) with screenshots and a printable checklist, built from `docs/manual.html` by `npm run manual`.
 
 ## v1.0 — 2026-10-29

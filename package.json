@@ -6,9 +6,10 @@
   "scripts": {
     "sync": "node tools/sync.mjs",
     "parity": "python3 tests/parity.py",
-    "test": "python3 tests/parity.py && node --test tests/parity.test.mjs tests/e2e.test.mjs",
+    "test": "python3 tests/parity.py && node --test tests/parity.test.mjs tests/e2e.test.mjs && python3 -m unittest tests/test_probe.py",
     "test:unit": "python3 tests/parity.py && node --test tests/parity.test.mjs",
-    "manual": "node tools/build-manual.mjs"
+    "manual": "node tools/build-manual.mjs",
+    "probe": "python3 tools/moxy_probe.py"
   },
   "devDependencies": {
     "playwright": "1.63.0"

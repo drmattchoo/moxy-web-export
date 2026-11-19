@@ -162,8 +162,8 @@ dl.info dd.flag { color: var(--accent); font-weight: 700; }
 .progress { margin: 12px 0 0; font-family: var(--mono); font-size: 1.05rem; }
 .progress:empty { display: none; }
 .table-wrap { overflow-x: auto; margin: 16px 0 0; border: 1px solid var(--border); border-radius: 8px; }
-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
-th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th, td { text-align: left; padding: 8px 7px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { white-space: normal; vertical-align: bottom; }
 th { background: var(--surface-2); font-weight: 700; }
 td { font-family: var(--mono); }
@@ -292,7 +292,8 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
         <table>
           <caption id="sessions-caption"></caption>
           <thead><tr>
-            <th scope="col">#</th><th scope="col">Start</th><th scope="col">End</th>
+            <th scope="col">#</th><th scope="col">Start</th>
+            <th scope="col" id="th-corrected" hidden>Start, corrected (approx.)</th><th scope="col">End</th>
             <th scope="col" class="num-cell">Duration</th><th scope="col" class="num-cell">Rows</th>
             <th scope="col" class="num-cell">First SmO2</th><th scope="col" class="num-cell">Last SmO2</th>
           </tr></thead>
@@ -576,6 +577,8 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
     return `USB vendor ${hex4(info.usbVendorId)} product ${hex4(info.usbProductId)}`;
   }
 
+  // The first seven lines match moxy_dump.py; the clock lines are added so
+  // the folder itself records how far the sensor clock was off.
   function deviceInfoText(info) {
     return [
       `firmware: ${info.firmware}`,
@@ -585,7 +588,26 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
       `port: ${info.port}`,
       `script: ${VERSION}`,
       `downloaded_at: ${info.downloadedAt}`,
+      `computer_clock: ${info.computerClock}`,
+      `clock_offset_seconds: ${info.clockOffset == null ? 'unknown' : (info.clockOffset > 0 ? '+' : '') + info.clockOffset}`,
     ].join('\n') + '\n';
+  }
+
+  // ---- Sensor clock ----------------------------------------------------
+
+  const CLOCK_LIMIT_SECONDS = 120;
+
+  // Sensor clock minus computer clock, in whole seconds, or null.
+  function clockOffsetSeconds(deviceClock, pcClock) {
+    const sensor = parseSensorClock(deviceClock, pcClock);
+    return sensor ? Math.round((sensor - pcClock) / 1000) : null;
+  }
+
+  // A session start moved onto the computer's clock: sensor time - offset.
+  function correctedStart(session, offsetSeconds) {
+    const d = new Date(session[0].t - offsetSeconds * 1000);
+    return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+      `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   }
 
   // ---- Console protocol helpers -------------------------------------
@@ -643,6 +665,7 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
     sessionCsv, sessionFilename, summarise, formatDuration,
     isValidCode, folderName, stamp, localIso, localIsoPrecise, portLabel, deviceInfoText,
     endsWithPrompt, gdComplete, cleanResponse, parseSensorClock,
+    CLOCK_LIMIT_SECONDS, clockOffsetSeconds, correctedStart,
   };
 });
 /* END moxy-core.js */
@@ -1039,7 +1062,12 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
       const battery = await link.command('batt');
       const updateMode = await link.command('um');
       if (link.closed) throw new Error('disconnected');
-      state.info = { firmware, deviceClock, battery, updateMode, port: C.portLabel(port.getInfo()) };
+      const clockOffset = C.clockOffsetSeconds(deviceClock, pcClock);
+      log('note', `clock offset ${clockOffset == null ? 'unknown' : clockOffset + ' s'} (sensor minus computer)`);
+      state.info = {
+        firmware, deviceClock, battery, updateMode, port: C.portLabel(port.getInfo()),
+        computerClock: C.localIsoPrecise(pcClock), clockOffset,
+      };
       state.link = link;
       showInfo(state.info, pcClock);
       setMsg('msg-connect', 'Sensor connected.', 'ok');
@@ -1059,18 +1087,19 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
     $('i-pc').textContent = C.localIso(pcClock).replace('T', ' ');
     $('i-batt').textContent = info.battery || '(no reply)';
     $('i-um').textContent = info.updateMode || '(no reply)';
-    const sensor = C.parseSensorClock(info.deviceClock, pcClock);
     const diff = $('i-diff');
-    if (!sensor) {
-      diff.textContent = 'Could not read the sensor clock. Compare it by eye.';
+    if (info.clockOffset == null) {
+      diff.textContent = 'Could not read the sensor clock. Compare it by eye and note the difference on the paper log.';
       diff.className = 'flag';
     } else {
-      const mins = (sensor - pcClock) / 60000;
-      const abs = Math.abs(mins);
-      const word = mins < 0 ? 'behind' : 'ahead of';
+      const abs = Math.abs(info.clockOffset) / 60;
+      const word = info.clockOffset < 0 ? 'behind' : 'ahead of';
       diff.textContent = abs < 0.05 ? '0.0 minutes' : `${abs.toFixed(1)} minutes (sensor is ${word} the computer)`;
-      if (abs > 2) diff.textContent += '\nMore than 2 minutes. Session start times come from the sensor clock: note the difference on the paper log.';
-      diff.className = abs > 2 ? 'flag' : '';
+      const over = Math.abs(info.clockOffset) > C.CLOCK_LIMIT_SECONDS;
+      if (over) {
+        diff.textContent += '\nMore than 2 minutes. Note it on the paper log. Download first, then reset the sensor clock before the next recording (manual, section 4).';
+      }
+      diff.className = over ? 'flag' : '';
     }
     $('info').hidden = false;
   }
@@ -1130,8 +1159,10 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
     const s = settings();
     const rows = C.parseDump(C.decodeBytes(result.raw), d.year, C.todayOf(new Date()));
     const sessions = C.splitSessions(rows, s.gap, s.min);
-    log('note', `${rows.length} rows, ${sessions.length} sessions (gap ${s.gap} min, minimum ${s.min} rows, year ${d.year})`);
-    showSessions(sessions, rows.length);
+    const dropped = C.splitSessions(rows, s.gap, 1).length - sessions.length;
+    log('note', `${rows.length} rows, ${sessions.length} sessions, ${dropped} shorter ones left out ` +
+      `(gap ${s.gap} min, minimum ${s.min} rows, year ${d.year})`);
+    showSessions(sessions, rows.length, dropped, s.min, state.info.clockOffset);
 
     const st = C.stamp(started);
     const files = [
@@ -1145,14 +1176,21 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
     render();
   }
 
-  function showSessions(sessions, rowCount) {
+  function showSessions(sessions, rowCount, dropped, minRows, offset) {
     const body = $('sessions-body');
     body.textContent = '';
+    const corrected = offset != null && Math.abs(offset) > C.CLOCK_LIMIT_SECONDS;
+    $('th-corrected').hidden = !corrected;
     sessions.forEach((sess, i) => {
       const s = C.summarise(sess);
       const tr = document.createElement('tr');
-      for (const [v, num] of [[i + 1, true], [s.start], [s.end], [C.formatDuration(s.durationSeconds), true],
-        [s.rows, true], [s.firstSmo2, true], [s.lastSmo2, true]]) {
+      const cells = [[i + 1, true], [s.start]];
+      if (corrected) cells.push([C.correctedStart(sess, offset)]);
+      // Same-day sessions show only the end time, which keeps the table narrow.
+      const end = s.end.slice(0, 10) === s.start.slice(0, 10) ? s.end.slice(11) : s.end;
+      cells.push([end], [C.formatDuration(s.durationSeconds), true],
+        [s.rows, true], [s.firstSmo2, true], [s.lastSmo2, true]);
+      for (const [v, num] of cells) {
         const td = document.createElement('td');
         td.textContent = v;
         if (num) td.className = 'num-cell';
@@ -1161,7 +1199,9 @@ footer { padding: 8px 0 40px; color: var(--muted); font-size: 0.9rem; }
       body.appendChild(tr);
     });
     $('sessions-caption').textContent =
-      `${sessions.length} session${sessions.length === 1 ? '' : 's'} found in ${rowCount.toLocaleString('en')} rows.`;
+      `${sessions.length} session${sessions.length === 1 ? '' : 's'} found in ${rowCount.toLocaleString('en')} rows.` +
+      (dropped ? ` ${dropped} shorter recording${dropped === 1 ? '' : 's'} (under ${minRows} rows) left out.` : '') +
+      (corrected ? ' Times are from the sensor clock; the corrected column moves each start onto the computer clock.' : '');
     $('sessions-wrap').hidden = sessions.length === 0;
   }
 

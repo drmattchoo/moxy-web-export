@@ -92,6 +92,23 @@ test('console helpers', () => {
   assert.ok(!core.gdComplete(enc('x'.repeat(100) + '>')), 'needs CRLF in the last 64 bytes');
 });
 
+test('clock offset, corrected start and device_info clock lines', () => {
+  const pc = new Date(2026, 9, 29, 12, 0, 0);
+  assert.equal(core.clockOffsetSeconds('10-29,11:56:50', pc), -190);
+  assert.equal(core.clockOffsetSeconds('10-29,12:00:30', pc), 30);
+  assert.equal(core.clockOffsetSeconds('no clock', pc), null);
+  const row = core.parseLine('10-27,9:5:1,55,52,12.40,0', 2026, TODAY);
+  assert.equal(core.correctedStart([row], -190), '2026-10-27 09:08:11');
+  assert.equal(core.correctedStart([row], 3600), '2026-10-27 08:05:01');
+  const base = { firmware: 'F', deviceClock: 'C', battery: 'B', updateMode: 'U', port: 'P', downloadedAt: 'D', computerClock: 'K' };
+  const text = core.deviceInfoText({ ...base, clockOffset: -190 });
+  assert.deepEqual(text.split('\n').map((l) => l.split(':')[0]),
+    ['firmware', 'device_clock', 'battery', 'update_mode', 'port', 'script', 'downloaded_at', 'computer_clock', 'clock_offset_seconds', '']);
+  assert.match(text, /clock_offset_seconds: -190\n$/);
+  assert.match(core.deviceInfoText({ ...base, clockOffset: 30 }), /clock_offset_seconds: \+30\n$/);
+  assert.match(core.deviceInfoText({ ...base, clockOffset: null }), /clock_offset_seconds: unknown\n$/);
+});
+
 test('sensor clock parsing', () => {
   const now = new Date(2026, 9, 29, 12, 0, 0);
   assert.equal(+core.parseSensorClock('10-29,11:58:3', now), +new Date(2026, 9, 29, 11, 58, 3));

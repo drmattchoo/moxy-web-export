@@ -33,7 +33,7 @@ Into a new subfolder `YYYY-MM-DD_STUDY_PARTICIPANT` of the save folder (`<stamp>
 | File | Contents |
 |---|---|
 | `raw_gd_<stamp>.txt` | The exact bytes received after `gd`, unmodified |
-| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script: moxy-web v1.0`, `downloaded_at` |
+| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script: moxy-web v1.0`, `downloaded_at`, then `computer_clock` and `clock_offset_seconds` (sensor minus computer; negative means the sensor is slow) |
 | `session_<YYYY-MM-DD>_<HHMMSS>.csv` | One per session, named from its first row |
 
 Session CSV format (`\n` line endings):
@@ -62,6 +62,26 @@ For testing error messages: `?demo=1&scenario=nopick` (port picker closed), `sce
 
 Only `index.html` is needed at runtime. Everything else is source, tests and documentation.
 
+## Sensor clock
+
+The app reads the sensor clock on every connect and never sets it. More than 2 minutes' difference is flagged; the folder records `computer_clock` and `clock_offset_seconds`, and the session table adds a "Start, corrected" column (sensor start minus the offset). CSV times are left as the sensor recorded them. The rule and the resync process for lab staff are in section 4 of the user manual.
+
+## Troubleshooting on a computer with the sensor
+
+`tools/moxy_probe.py` is a read-only diagnostic download (it can only send CR, `ver`, `time`, `batt`, `um`, `gd`, `exit`; never `cd`). Unlike the app it keeps listening until the sensor has been silent for 30 s, records the timing of every chunk, and reports what the app's stop rule would have kept, every `>` in the stream, pauses, rejected lines, all sessions (kept and dropped) and the clock offset.
+
+On a Mac:
+
+```
+git clone https://github.com/drmattchoo/moxy-web-export
+cd moxy-web-export
+bash tools/setup-mac.sh                     # makes .venv with pyserial
+.venv/bin/python tools/moxy_probe.py --list # the Moxy should be listed
+.venv/bin/python tools/moxy_probe.py        # writes probe_<stamp>/ with report.txt
+```
+
+`--raw path/to/raw_gd_<stamp>.txt` analyses a file the app already saved. Probe folders contain participant data and are ignored by git.
+
 ## Development
 
 - `moxy-core.js` holds all parsing, session splitting and file formatting as pure functions. `index.html` carries a verbatim copy, plus the demo fixture and the base64 fonts. After editing `moxy-core.js`, a fixture or a font, run `node tools/sync.mjs`. A test fails if the copies differ.
@@ -81,6 +101,7 @@ This runs:
 1. `python3 tests/parity.py`: imports `parse_line` and `split_sessions` from `moxy_dump.py`, follows its `main()` (ASCII decode with replacement, `splitlines`, minimum-rows filter, same CSV f-strings) and writes the expected session CSVs for each fixture to `tests/expected/` (not committed).
 2. `tests/parity.test.mjs`: runs `moxy-core.js` on the same raw dumps with a fixed "today" (2026-10-29) and compares every file **byte for byte**. Also checks the copy of the core inside `index.html`, plus unit tests for the helpers.
 3. `tests/e2e.test.mjs`: runs the whole flow in demo mode in headless Chromium with a stubbed folder picker writing to a temporary directory, and checks the written files match the parity outputs and the raw fixture exactly. Also checks the error messages, the erase guard, refusal of an existing folder, the unsupported-browser message, and that there is no horizontal scrolling at 1280 and 400 px in light and dark.
+4. `tests/test_probe.py`: runs `tools/moxy_probe.py` against a simulated sensor on a pseudo-terminal (`tests/fake_moxy.py`), for a complete download, a 7 s pause mid-download and an early `>`, and checks it only sends read-only commands.
 
 The fixtures cover: out-of-order ring-buffer rows, `,,,,,` and ` ,,,,,` delimiter lines, non-zero-padded times, 5-, 7- and 8-field lines, quoted fields, mm-dd later than today (year rollover), a session across New Year, two sessions separated by more than 30 minutes, gaps of exactly 30 minutes inside a session, a session below the minimum rows, invalid dates, garbage lines, and field-level edge cases (spaces inside quotes, inner quotes, non-ASCII bytes, tabs, form-feed and other separators that Python's `splitlines` honours).
 
@@ -92,6 +113,7 @@ The session CSV rows are identical. Deliberate differences:
 - **Firmware line endings.** The script keeps the sensor's `\r\n` inside the firmware text, so its CSV comment line can contain a stray carriage return (some programs read that as a line break). The web app turns the line endings into `\n` first, so the comment line is clean, and `device_info` uses `\n` throughout.
 - **29 February.** If the year of recording is a leap year and a 29 February row would roll back to a non-leap year, the script stops with an error. The web app skips that row.
 - **`port:`** in `device_info` is the USB vendor/product id (browsers do not reveal the port name).
+- **Clock lines.** `device_info` has two extra lines at the end, `computer_clock` and `clock_offset_seconds`; the first seven lines keep the script's order.
 - **Erase** also checks the sensor's `ver` reply matches the sensor just downloaded, and needs a complete download with at least one session.
 
 ## Sensor protocol

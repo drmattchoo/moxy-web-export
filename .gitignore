@@ -2,3 +2,7 @@ node_modules/
 tests/expected/
 .DS_Store
 __pycache__/
+.venv/
+# diagnostic downloads and exports contain participant data: never commit
+probe_*/
+moxy_export/

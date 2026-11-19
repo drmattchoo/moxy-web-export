@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1 — 2026-11-19
 
 - Sensor clock: `device_info` records `computer_clock` and `clock_offset_seconds`; the session table adds a "Start, corrected" column when the clock is more than 2 minutes off. The user manual has a new section 4 with the clock rule and resync process.
 - The session table says how many short recordings (under the minimum rows) were left out, and shows same-day end times without the date so the table fits laptop screens.

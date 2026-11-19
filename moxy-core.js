@@ -15,7 +15,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = 'moxy-web v1.0';
+  const VERSION = 'moxy-web v1.1';
   const YEAR_COMMENT =
     "# year assumed from --year / today's date; device log stores mm-dd only";
   const CSV_HEADER = 'date,time,smo2_live,smo2_avg,thb,lap,extra';

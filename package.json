@@ -1,6 +1,6 @@
 {
   "name": "moxy-web-export",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Download the on-board log from a USB Moxy sensor in Chrome or Edge and save it as CSV files.",
   "scripts": {

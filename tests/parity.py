@@ -10,7 +10,7 @@ goes to tests/expected/<case>/session_<YYYY-MM-DD>_<HHMMSS>.csv. The JS core
 must reproduce these files byte for byte (tests/parity.test.mjs).
 
 The first comment line names the tool that wrote the file. moxy_dump.py
-writes "moxy_dump.py v1.0"; here it is "moxy-web v1.0" so the comparison
+writes "moxy_dump.py v1.0"; here it is "moxy-web v1.1" so the comparison
 checks everything else exactly.
 """
 import pathlib
@@ -46,7 +46,7 @@ EXPECTED = ROOT / "tests" / "expected"
 TODAY = date(2026, 10, 29)
 YEAR = 2026
 FIRMWARE = (FIXTURES / "firmware.txt").read_text().strip()
-TOOL = "moxy-web v1.0"
+TOOL = "moxy-web v1.1"
 CSV_HEADER = ["date", "time", "smo2_live", "smo2_avg", "thb", "lap", "extra"]
 
 CASES = [

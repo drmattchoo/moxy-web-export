@@ -33,13 +33,13 @@ Into a new subfolder `YYYY-MM-DD_STUDY_PARTICIPANT` of the save folder (`<stamp>
 | File | Contents |
 |---|---|
 | `raw_gd_<stamp>.txt` | The exact bytes received after `gd`, unmodified |
-| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script: moxy-web v1.0`, `downloaded_at`, then `computer_clock` and `clock_offset_seconds` (sensor minus computer; negative means the sensor is slow) |
+| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script: moxy-web v1.1`, `downloaded_at`, then `computer_clock` and `clock_offset_seconds` (sensor minus computer; negative means the sensor is slow) |
 | `session_<YYYY-MM-DD>_<HHMMSS>.csv` | One per session, named from its first row |
 
 Session CSV format (`\n` line endings):
 
 ```
-# <firmware, newlines replaced by " | "> | moxy-web v1.0
+# <firmware, newlines replaced by " | "> | moxy-web v1.1
 # year assumed from --year / today's date; device log stores mm-dd only
 date,time,smo2_live,smo2_avg,thb,lap,extra
 2026-10-27,09:05:01,62,62,12.33,0,
@@ -109,7 +109,7 @@ The fixtures cover: out-of-order ring-buffer rows, `,,,,,` and ` ,,,,,` delimite
 
 The session CSV rows are identical. Deliberate differences:
 
-- **First comment line** names `moxy-web v1.0` instead of `moxy_dump.py v1.0`.
+- **First comment line** names `moxy-web v1.1` instead of `moxy_dump.py v1.0`.
 - **Firmware line endings.** The script keeps the sensor's `\r\n` inside the firmware text, so its CSV comment line can contain a stray carriage return (some programs read that as a line break). The web app turns the line endings into `\n` first, so the comment line is clean, and `device_info` uses `\n` throughout.
 - **29 February.** If the year of recording is a leap year and a 29 February row would roll back to a non-leap year, the script stops with an error. The web app skips that row.
 - **`port:`** in `device_info` is the USB vendor/product id (browsers do not reveal the port name).

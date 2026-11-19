@@ -82,7 +82,7 @@ try {
     displayHeaderFooter: true,
     headerTemplate: '<span></span>',
     footerTemplate: `<div style="width:100%;font-size:8px;color:#55555b;padding:0 18mm;display:flex;justify-content:space-between;font-family:sans-serif">
-      <span>Moxy Data Export · User manual · v1.0</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+      <span>Moxy Data Export · User manual · v1.1</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
   });
   console.log(`wrote ${path.relative(root, PDF)}`);
 } finally {

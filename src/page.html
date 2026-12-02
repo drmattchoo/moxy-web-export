@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Moxy Data Export</title>
+<style>
+/*@FONTS@*/
+/*@STYLES@*/
+</style>
+</head>
+<body>
+<div id="demo-banner" class="demo-banner" hidden role="note">Demo mode: simulated sensor</div>
+
+<div id="unsupported" class="unsupported" hidden>
+  <p>Open this page in Google Chrome or Microsoft Edge on a computer.</p>
+</div>
+
+<div id="app" hidden>
+<header class="top">
+  <h1>Moxy Data Export <span class="version" id="version"></span></h1>
+  <p class="lede">Copies every stored reading from a USB Moxy muscle-oxygen sensor into CSV files on this computer. Nothing is uploaded.</p>
+</header>
+
+<main>
+<!-- 1 -->
+<section class="step" id="step1" aria-labelledby="h1">
+  <h2 id="h1"><span class="num" aria-hidden="true">1</span> Session details</h2>
+  <div class="body">
+    <form id="details" novalidate autocomplete="off">
+      <div class="grid">
+        <label>Session date
+          <input type="date" id="f-date" required>
+        </label>
+        <label>Year of recording
+          <input type="number" id="f-year" min="2000" max="2100" step="1" required inputmode="numeric">
+        </label>
+        <label>Study code
+          <input type="text" id="f-study" required spellcheck="false" maxlength="40" placeholder="e.g. VO2-A">
+        </label>
+        <label>Participant code
+          <input type="text" id="f-part" required spellcheck="false" maxlength="40" placeholder="e.g. P007">
+        </label>
+      </div>
+      <p class="hint">Use codes only. No names or hospital numbers. Codes may contain letters, numbers and hyphens.</p>
+      <p class="hint">Year of recording: the sensor stores month and day only. Rows dated later than the download get the year before.</p>
+      <p class="folder-preview">Folder name: <code id="folder-name">(fill in the details)</code></p>
+      <p class="msg" id="msg1" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="step" id="step2" aria-labelledby="h2">
+  <h2 id="h2"><span class="num" aria-hidden="true">2</span> Save folder</h2>
+  <p class="lock-note"></p>
+  <div class="body">
+    <div id="folder-none">
+      <p>Choose the folder where export folders are made. You only do this once on this computer.</p>
+      <button type="button" class="primary" id="btn-folder">Choose folder</button>
+    </div>
+    <div id="folder-some" hidden>
+      <p>Saving to: <code id="folder-label"></code> <button type="button" class="link" id="btn-folder-change">Change</button></p>
+      <p id="folder-allow-row" hidden><button type="button" class="primary" id="btn-folder-allow">Allow access</button></p>
+    </div>
+    <p class="hint">Desktop and Documents may be synced to cloud storage (OneDrive, iCloud). Your study protocol decides where exports may be saved.</p>
+    <p class="msg" id="msg2" role="status" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="step" id="step3" aria-labelledby="h3">
+  <h2 id="h3"><span class="num" aria-hidden="true">3</span> Connect sensor</h2>
+  <p class="lock-note"></p>
+  <div class="body">
+    <p class="hint">Plug the Moxy in with a data cable. Close GoldenCheetah and any other program that uses the sensor.</p>
+    <div class="buttons">
+      <button type="button" class="primary" id="btn-connect">Connect sensor</button>
+      <button type="button" id="btn-disconnect" hidden>Disconnect</button>
+    </div>
+    <p class="msg" id="msg3" role="status" aria-live="polite"></p>
+    <dl class="info" id="sensor-info" hidden>
+      <dt>Firmware</dt><dd id="i-firmware"></dd>
+      <dt>Sensor clock</dt><dd id="i-clock"></dd>
+      <dt>Computer clock</dt><dd id="i-pc"></dd>
+      <dt>Difference</dt><dd id="i-offset"></dd>
+      <dt>Battery</dt><dd id="i-batt"></dd>
+      <dt>Update mode</dt><dd id="i-um"></dd>
+    </dl>
+    <p class="msg" id="clock-msg" role="status" aria-live="polite"></p>
+
+    <div class="reprocess">
+      <h3>No sensor? Open a saved raw file</h3>
+      <p class="hint">Checks a <code>raw_gd_*.txt</code> file saved earlier and makes a new export folder from it. You may also select its <code>device_info_*.txt</code> file.</p>
+      <button type="button" id="btn-open-raw">Open a saved raw file</button>
+      <input type="file" id="raw-input" accept=".txt,text/plain" multiple hidden>
+      <div id="raw-panel" hidden>
+        <dl class="info">
+          <dt>Raw file</dt><dd id="r-name"></dd>
+          <dt>Device info</dt><dd id="r-info"></dd>
+        </dl>
+        <label class="inline">Date the file was downloaded
+          <input type="date" id="r-date" required>
+        </label>
+        <p class="hint">Used to decide the year of each row, in the same way as on the day of the download.</p>
+        <button type="button" class="primary" id="btn-check-raw">Check and export this file</button>
+      </div>
+      <p class="msg" id="msg-raw" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="step" id="step4" aria-labelledby="h4">
+  <h2 id="h4"><span class="num" aria-hidden="true">4</span> Download</h2>
+  <p class="lock-note"></p>
+  <div class="body">
+    <div class="buttons">
+      <button type="button" class="primary" id="btn-download">Download all data</button>
+      <button type="button" id="btn-stop" hidden>Stop download</button>
+    </div>
+    <p class="progress" id="progress" aria-live="polite" hidden></p>
+    <p class="msg" id="msg4" role="status" aria-live="polite"></p>
+    <div id="results" hidden>
+      <p class="source" id="res-source"></p>
+      <div id="res-check"></div>
+      <h3>Sessions</h3>
+      <div class="table-wrap"><table id="t-sessions"></table></div>
+      <h3>Rows per day</h3>
+      <div class="table-wrap"><table id="t-days" class="narrow"></table></div>
+      <div id="res-problems"></div>
+    </div>
+    <p id="fallback-row" hidden><button type="button" id="btn-fallback">Save the raw file somewhere else</button></p>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="step" id="step5" aria-labelledby="h5">
+  <h2 id="h5"><span class="num" aria-hidden="true">5</span> Result</h2>
+  <p class="lock-note"></p>
+  <div class="body">
+    <p class="result-line" id="result-line"></p>
+    <ul class="files" id="result-files"></ul>
+    <p class="reminder" id="result-reminder" hidden>Now compare the start times and durations with the paper session log, then copy the folder to study storage.</p>
+  </div>
+</section>
+
+<!-- 6 -->
+<details class="step danger" id="step6">
+  <summary><h2><span class="num" aria-hidden="true">6</span> Erase sensor</h2></summary>
+  <div class="body">
+    <p><strong>Erasing deletes every recording on the sensor.</strong> It cannot be undone. Erase only after the files are saved and checked.</p>
+    <p>Erase is possible only when all of these are true for a download made on this page:</p>
+    <ul class="conditions" id="erase-conditions"></ul>
+    <label class="inline"><span>Type <code>erase</code> to confirm</span>
+      <input type="text" id="erase-word" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="buttons"><button type="button" class="danger-btn" id="btn-erase" disabled>Erase sensor</button></div>
+    <p class="msg" id="msg6" role="status" aria-live="polite"></p>
+  </div>
+</details>
+
+<!-- 7 -->
+<details class="step" id="step7">
+  <summary><h2><span class="num" aria-hidden="true">7</span> Advanced</h2></summary>
+  <div class="body">
+    <div class="grid">
+      <label>New session after a gap of more than (minutes)
+        <input type="number" id="s-gap" min="1" max="1440" step="1">
+      </label>
+      <label>A session is "short" under this many rows
+        <input type="number" id="s-min" min="1" max="100000" step="1">
+      </label>
+      <label>Quiet time after the end prompt that ends a download (seconds)
+        <input type="number" id="s-quiet" min="1" max="60" step="1">
+      </label>
+      <label>Silence without an end prompt that ends a download (seconds)
+        <input type="number" id="s-silence" min="5" max="300" step="1">
+      </label>
+    </div>
+    <p class="hint">Changes apply to the next download or file. Short sessions are always exported.</p>
+    <div class="buttons"><button type="button" id="btn-defaults">Restore defaults</button></div>
+    <h3>Console log</h3>
+    <p class="hint">Every command sent to the sensor and every reply, with times. Read-only.</p>
+    <pre class="console" id="console" tabindex="0" aria-label="Console log"></pre>
+    <div class="buttons"><button type="button" id="btn-save-console">Save console log</button></div>
+  </div>
+</details>
+</main>
+
+<footer>
+  <span id="footer-version"></span> ·
+  <a href="https://github.com/drmattchoo/moxy-web-export#readme">README and help</a>
+</footer>
+</div>
+
+<script>
+/*@SCRIPTS@*/
+</script>
+</body>
+</html>

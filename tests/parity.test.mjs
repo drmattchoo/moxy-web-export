@@ -1,136 +1,73 @@
-// Byte-for-byte parity between moxy-core.js and moxy_dump.py.
-// Run `python3 tests/parity.py` first (npm test does both).
+// Compatibility with moxy_dump.py v1.0 (requirements T3): for every row both
+// tools keep, the CSV rows are identical; rows the script drops still appear
+// in this tool's output (as rows, or listed as lines that could not be read).
+//
+// One deliberate difference (requirements 7.1): this tool gives a row dated
+// up to one day after the download (more if the sensor clock is ahead) the
+// current year; the script gives it the year before. The script is
+// therefore run with "today" = the download date + 1 day, which makes the
+// two rules identical, and the difference is tested separately in core.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { root, fixture } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const core = require('../moxy-core.js');
-const here = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURES = path.join(here, 'fixtures');
-const EXPECTED = path.join(here, 'expected');
+const C = require('../src/core.js');
+const FW = 'Moxy Monitor FW 2.1.7\nSN 00000 HW rev C';
 
-// Must match tests/parity.py.
-const TODAY = { year: 2026, month: 10, day: 29 };
-const YEAR = 2026;
-const FIRMWARE = fs.readFileSync(path.join(FIXTURES, 'firmware.txt'), 'utf8').trim();
+function reference(file, year, cutoff) {
+  const out = execFileSync('python3', ['-I', path.join(root, 'tests/parity_ref.py'),
+    path.join(root, file), String(year), cutoff, FW, C.TOOL], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  return JSON.parse(out);
+}
+
 const CASES = [
-  ['ringbuffer', 'ringbuffer.txt', 30, 30],
-  ['ringbuffer_gap10_min5', 'ringbuffer.txt', 10, 5],
-  ['rollover', 'rollover.txt', 30, 30],
-  ['edgecases', 'edgecases.txt', 30, 30],
-  ['nosessions', 'nosessions.txt', 30, 30],
+  ['src/demo-log.txt', 2026, { year: 2026, month: 12, day: 2 }],
+  ['tests/fixtures/ringbuffer.txt', 2026, { year: 2026, month: 11, day: 20 }],
+  ['tests/fixtures/rollover.txt', 2027, { year: 2027, month: 1, day: 2 }],
+  ['tests/fixtures/edgecases.txt', 2026, { year: 2026, month: 11, day: 20 }],
+  ['tests/fixtures/noprompt.txt', 2026, { year: 2026, month: 11, day: 20 }],
+  ['tests/fixtures/nodata.txt', 2026, { year: 2026, month: 11, day: 20 }],
 ];
 
-function jsOutputs(fixture, gap, minRows) {
-  const raw = fs.readFileSync(path.join(FIXTURES, fixture));
-  const rows = core.parseDump(core.decodeBytes(raw), YEAR, TODAY);
-  const out = new Map();
-  for (const s of core.splitSessions(rows, gap, minRows)) {
-    out.set(core.sessionFilename(s), Buffer.from(core.sessionCsv(s, FIRMWARE), 'utf8'));
-  }
-  return out;
-}
+for (const [file, year, ref] of CASES) {
+  test(`parity with moxy_dump.py: ${file}`, () => {
+    const a = C.analyse(new Uint8Array(require('node:fs').readFileSync(path.join(root, file))), { year, referenceDate: ref });
+    const ours = a.rows.map((r) => [r.date, r.time, ...r.fields].join(','));
+    const theirs = reference(file, year, C.dateText(C.addDays(ref, 1)));
 
-function expectedOutputs(name) {
-  const dir = path.join(EXPECTED, name);
-  const out = new Map();
-  if (!fs.existsSync(path.join(EXPECTED))) {
-    throw new Error('tests/expected is missing: run `python3 tests/parity.py` first');
-  }
-  if (!fs.existsSync(dir)) return out; // a case with zero sessions
-  for (const f of fs.readdirSync(dir).sort()) out.set(f, fs.readFileSync(path.join(dir, f)));
-  return out;
-}
+    // 1. every row the script keeps is in our output, identical
+    const pool = new Map();
+    for (const r of ours) pool.set(r, (pool.get(r) || 0) + 1);
+    for (const r of theirs.rows) {
+      assert.ok(pool.get(r) > 0, `row kept by moxy_dump.py missing or different here: ${r}`);
+      pool.set(r, pool.get(r) - 1);
+    }
+    // 2. nothing the script drops is lost here: every line is a row,
+    //    listed as unreadable, or a non-data line (accounting)
+    assert.equal(C.KINDS.reduce((n, k) => n + a.counts[k], 0), a.lineCount);
+    assert.ok(a.counts.data >= theirs.rows.length);
 
-for (const [name, fixture, gap, minRows] of CASES) {
-  test(`parity: ${name}`, () => {
-    const want = expectedOutputs(name);
-    const got = jsOutputs(fixture, gap, minRows);
-    assert.deepEqual([...got.keys()].sort(), [...want.keys()].sort(), 'session file names');
-    for (const [file, bytes] of want) {
-      assert.ok(got.get(file).equals(bytes), `${name}/${file} differs from moxy_dump.py output`);
+    // 3. session files the script writes are byte-identical here when both
+    //    tools put the same rows in that session
+    const mine = Object.fromEntries(a.sessions.map((s) => [s.fileName, C.sessionCsv(s, FW)]));
+    for (const [name, text] of Object.entries(theirs.files)) {
+      assert.ok(mine[name], `session file ${name} written by moxy_dump.py is missing here`);
+      if (C.countCsvRows(mine[name]) === C.countCsvRows(text)) assert.equal(mine[name], text, name);
+      else assert.ok(C.countCsvRows(mine[name]) > C.countCsvRows(text), `${name}: fewer rows here`);
     }
   });
 }
 
-test('fixtures cover the required cases', () => {
-  const ring = fs.readFileSync(path.join(FIXTURES, 'ringbuffer.txt'), 'latin1');
-  assert.match(ring, /\r\n ,,,,,\r\n/, 'space-comma delimiter');
-  assert.match(ring, /\r\n,,,,,\r\n/, 'comma delimiter');
-  assert.match(ring, /\d+-\d+,\d+:\d:\d,/, 'non-padded times');
-  assert.match(ring, /\r\n\d+-\d+,[\d:]+,\d+,\d+,[\d.]+,\d+,\d+\r\n/, '7-field line');
-  const rows = core.parseDump(ring, YEAR, TODAY);
-  assert.ok(rows.some((r) => r.date.startsWith('2025-12')), 'mm-dd later than today');
-  const sorted = core.parseDump(ring.split('\r\n').reverse().join('\r\n'), YEAR, TODAY);
-  assert.deepEqual(sorted.map((r) => r.t), rows.map((r) => r.t), 'order independent');
-});
-
-test('folder name, codes and stamps', () => {
-  assert.equal(core.folderName('2026-10-29', 'VO2-1', 'P007'), '2026-10-29_VO2-1_P007');
-  assert.ok(core.isValidCode('P-07a'));
-  for (const bad of ['', 'P 07', 'P_07', 'Jo\u00e9', '../x']) assert.ok(!core.isValidCode(bad), bad);
-  const d = new Date(2026, 0, 2, 3, 4, 5);
-  assert.equal(core.stamp(d), '20260102_030405');
-  assert.equal(core.localIso(d), '2026-01-02T03:04:05');
-  assert.equal(core.portLabel({ usbVendorId: 0x483, usbProductId: 0x5740 }),
-    'USB vendor 0x0483 product 0x5740');
-});
-
-test('console helpers', () => {
-  assert.equal(core.cleanResponse('ver\r\nMoxy 2.1\r\nSN 1\r\n>', 'ver'), 'Moxy 2.1\nSN 1');
-  assert.equal(core.cleanResponse('um\r\n1\r\n>', 'um'), '1');
-  assert.equal(core.cleanResponse('\r\n>', ''), '');
-  assert.ok(core.endsWithPrompt('abc\r\n>  \r\n'));
-  assert.ok(!core.endsWithPrompt('a > b'));
-  const enc = (s) => new TextEncoder().encode(s);
-  assert.ok(core.gdComplete(enc('gd\r\n10-1,1:1:1,1,1,1,1\r\n>')));
-  assert.ok(!core.gdComplete(enc('gd\r\n10-1,1:1:1,1,1,1,1\r\n')));
-  assert.ok(!core.gdComplete(enc('x'.repeat(100) + '>')), 'needs CRLF in the last 64 bytes');
-});
-
-test('clock offset, corrected start and device_info clock lines', () => {
-  const pc = new Date(2026, 9, 29, 12, 0, 0);
-  assert.equal(core.clockOffsetSeconds('10-29,11:56:50', pc), -190);
-  assert.equal(core.clockOffsetSeconds('10-29,12:00:30', pc), 30);
-  assert.equal(core.clockOffsetSeconds('no clock', pc), null);
-  const row = core.parseLine('10-27,9:5:1,55,52,12.40,0', 2026, TODAY);
-  assert.equal(core.correctedStart([row], -190), '2026-10-27 09:08:11');
-  assert.equal(core.correctedStart([row], 3600), '2026-10-27 08:05:01');
-  const base = { firmware: 'F', deviceClock: 'C', battery: 'B', updateMode: 'U', port: 'P', downloadedAt: 'D', computerClock: 'K' };
-  const text = core.deviceInfoText({ ...base, clockOffset: -190 });
-  assert.deepEqual(text.split('\n').map((l) => l.split(':')[0]),
-    ['firmware', 'device_clock', 'battery', 'update_mode', 'port', 'script', 'downloaded_at', 'computer_clock', 'clock_offset_seconds', '']);
-  assert.match(text, /clock_offset_seconds: -190\n$/);
-  assert.match(core.deviceInfoText({ ...base, clockOffset: 30 }), /clock_offset_seconds: \+30\n$/);
-  assert.match(core.deviceInfoText({ ...base, clockOffset: null }), /clock_offset_seconds: unknown\n$/);
-});
-
-test('sensor clock parsing', () => {
-  const now = new Date(2026, 9, 29, 12, 0, 0);
-  assert.equal(+core.parseSensorClock('10-29,11:58:3', now), +new Date(2026, 9, 29, 11, 58, 3));
-  assert.equal(+core.parseSensorClock('2026-10-29 11:58:03', now), +new Date(2026, 9, 29, 11, 58, 3));
-  assert.equal(+core.parseSensorClock('Time: 10/29/2026 11:58:03', now), +new Date(2026, 9, 29, 11, 58, 3));
-  assert.equal(core.parseSensorClock('no clock here', now), null);
-});
-
-test('index.html carries a verbatim copy of moxy-core.js', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8');
-  const m = /\/\* BEGIN moxy-core\.js \*\/\n([\s\S]*?)\/\* END moxy-core\.js \*\//.exec(html);
-  assert.ok(m, 'markers present');
-  assert.equal(m[1], fs.readFileSync(path.join(here, '..', 'moxy-core.js'), 'utf8'),
-    'run `node tools/sync.mjs`');
-});
-
-test('index.html demo dump and firmware match the fixtures', () => {
-  const html = fs.readFileSync(path.join(here, '..', 'index.html'), 'utf8');
-  const gd = /<script type="text\/plain" id="demo-gd">([A-Za-z0-9+/=]*)<\/script>/.exec(html);
-  assert.ok(gd, 'demo-gd block present');
-  assert.ok(Buffer.from(gd[1], 'base64').equals(fs.readFileSync(path.join(FIXTURES, 'ringbuffer.txt'))));
-  const fw = /<script type="text\/plain" id="demo-fw">([A-Za-z0-9+/=]*)<\/script>/.exec(html);
-  assert.ok(fw, 'demo-fw block present');
-  assert.equal(Buffer.from(fw[1], 'base64').toString('utf8'), fs.readFileSync(path.join(FIXTURES, 'firmware.txt'), 'utf8'));
+test('the known problem: moxy_dump.py drops the short 28 October recording; this tool keeps it', () => {
+  const ref = { year: 2026, month: 12, day: 2 };
+  const theirs = reference('src/demo-log.txt', 2026, '2026-12-03');
+  assert.ok(!Object.keys(theirs.files).some((n) => n.startsWith('session_2026-10-28_0800')));
+  const a = C.analyse(C.latin1ToBytes(fixture('../../src/demo-log.txt')), { year: 2026, referenceDate: ref });
+  const s = a.sessions.find((x) => x.fileName === 'session_2026-10-28_080000_short.csv');
+  assert.ok(s);
+  assert.equal(s.rows.length, 24);
 });

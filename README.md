@@ -1,140 +1,146 @@
-# Moxy Data Export (web)
+# Moxy Data Export
 
-A single web page that downloads the stored log from an older **USB Moxy muscle-oxygen (NIRS) sensor** and saves it as CSV files. It replaces the Terminal workflow of `moxy_dump.py` v1.0: it speaks the same protocol and writes the same files.
+A web page that copies **every** stored reading from an older **USB Moxy muscle-oxygen (NIRS) sensor** into CSV files on the computer. Nothing to install, nothing uploaded. Version 2.0.0, rewritten from scratch against [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
-Nothing to install. Open the page, fill in the session details, choose a save folder, connect the sensor, download.
+The rule it is built around: every data line the sensor sends ends up in the CSV files, or is listed on screen and in a saved check report by line number. Nothing is dropped without being counted and shown.
+
+- **User manual** (research assistants): [`docs/Moxy-Data-Export-User-Manual.pdf`](docs/Moxy-Data-Export-User-Manual.pdf), with a one-page checklist.
+- **Changes:** [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Supported browsers
 
-**Google Chrome or Microsoft Edge on a desktop computer** (Mac with Apple Silicon or Intel, or Windows). The page uses the Web Serial API and the File System Access API, which only these browsers provide, and only over HTTPS or `localhost`. In any other browser the page shows: "Open this page in Google Chrome or Microsoft Edge on a computer."
+**Google Chrome or Microsoft Edge on a desktop computer** (Mac, Apple Silicon or Intel; Windows 10/11). The page uses Web Serial and the File System Access API, which only these browsers have, over HTTPS or `localhost` (or opened as a local file). In any other browser the page shows only: "Open this page in Google Chrome or Microsoft Edge on a computer."
 
-After the first load the page works offline: fonts and code are all inside `index.html`.
+`index.html` is self-contained (code, fonts, demo data), so it works offline once loaded and can be saved and opened locally. On university-managed PCs, IT policy may block serial access or folder saving; the page says so in plain words.
 
-## User manual
+## Deploy to GitHub Pages
 
-A printable manual for research assistants and students: [`docs/Moxy-Data-Export-User-Manual.pdf`](docs/Moxy-Data-Export-User-Manual.pdf) (13 pages, A4). It covers every step with screenshots, checking and storing files, erasing, every error message, and a one-page checklist to keep with the sensor.
+1. Push to `main` of `drmattchoo/moxy-web-export`.
+2. On GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch **`main`**, folder **`/ (root)`**, **Save**.
+3. After a minute the page is at `https://drmattchoo.github.io/moxy-web-export/`.
 
-The manual's source is `docs/manual.html`. After changing it or the app, rebuild the PDF and screenshots with `npm run manual` (needs Playwright with Chromium).
+Only `index.html` is used at runtime.
 
-## Using it
+## What the page does
 
-1. **Session details.** Date, study code, participant code and the year of recording. Codes may contain letters, numbers and hyphens only. Use codes only: no names or hospital numbers. The folder name (`YYYY-MM-DD_STUDY_PARTICIPANT`) is shown as you type.
-2. **Save folder.** Choose a parent folder once. The page remembers it and asks for access again on later visits ("Allow access").
-3. **Connect sensor.** Choose the Moxy in the browser's port list. The page shows firmware, battery, update mode, and the sensor clock beside the computer clock. A difference of more than 2 minutes is highlighted: session times come from the sensor clock.
-4. **Download.** Shows a live byte count, then a table of sessions, then saves the files.
-5. **Result.** "Saved N sessions to …". Compare each start time and duration with the paper session log, then copy the folder to study storage.
-6. **Erase sensor** (collapsed). Only available after this page has saved a complete download with at least one session. Type `erase` to enable the button.
-7. **Advanced** (collapsed). Session gap and minimum rows, and the console log of every command and reply, which you can save for support.
+One screen, seven steps; each is locked until the one before is done.
+
+1. **Session details**: session date, study code, participant code (letters, numbers, hyphens), year of recording. Shows the folder name `YYYY-MM-DD_STUDY_PARTICIPANT`.
+2. **Save folder**: chosen once, remembered (IndexedDB); "Allow access" when the browser asks again.
+3. **Connect sensor**: firmware, sensor clock beside computer clock and the difference, battery, update mode. Also **Open a saved raw file** (re-process without the sensor).
+4. **Download**: live byte count; then the accounting check, the session table and rows per day; files saved.
+5. **Result**: "Saved N sessions (M rows) to …", the file list, and the reminder to compare with the paper log.
+6. **Erase sensor** (guarded, see below).
+7. **Advanced**: session gap, minimum rows for "short", download quiet time and silence limit, console log.
 
 ### Files written
 
-Into a new subfolder `YYYY-MM-DD_STUDY_PARTICIPANT` of the save folder (`<stamp>` is the local download time, `YYYYMMDD_HHMMSS`):
+A new folder per export (never overwritten; refused if it exists). `<stamp>` is the local download time `YYYYMMDD_HHMMSS`.
 
 | File | Contents |
 |---|---|
-| `raw_gd_<stamp>.txt` | The exact bytes received after `gd`, unmodified |
-| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script: moxy-web v1.1`, `downloaded_at`, then `computer_clock` and `clock_offset_seconds` (sensor minus computer; negative means the sensor is slow) |
-| `session_<YYYY-MM-DD>_<HHMMSS>.csv` | One per session, named from its first row |
+| `raw_gd_<stamp>.txt` | Every byte received after `gd`, unchanged. Written first. |
+| `device_info_<stamp>.txt` | `firmware`, `device_clock`, `battery`, `update_mode`, `port` (USB vendor/product id), `script`, `downloaded_at` (same order as `moxy_dump.py`), then `computer_clock`, `clock_offset_seconds` (sensor minus computer, signed, or `unknown`). |
+| `session_<YYYY-MM-DD>_<HHMMSS>.csv` | One per session, same format as `moxy_dump.py`. |
+| `session_<…>_short.csv` | A session under the minimum rows (default 30). Exported, never dropped. |
+| `all_rows_<stamp>.csv` | Every row sorted by time, same columns plus `more_fields` (fields beyond the fifth, joined with `;`), `session`, `raw_line`. |
+| `check_report_<stamp>.txt` | Accounting check, rows per day, sessions, every line that could not be read, rows given the previous year, download timing, settings, SHA-256 of the raw file. |
+| `console_<stamp>.txt` | Every command and reply with timestamps. |
 
-Session CSV format (`\n` line endings):
+Session CSV format:
 
 ```
-# <firmware, newlines replaced by " | "> | moxy-web v1.1
+# <firmware, line breaks replaced by " | "> | Moxy Data Export v2.0.0
 # year assumed from --year / today's date; device log stores mm-dd only
 date,time,smo2_live,smo2_avg,thb,lap,extra
 2026-10-27,09:05:01,62,62,12.33,0,
 ```
 
-If the folder already exists the page refuses and asks for a different participant code or date. It never overwrites a file. If no complete recordings are found, the raw and device-info files are still saved: send them to the maintainer and do not erase the sensor.
+Times are the sensor's own clock times and are never shifted.
+
+### How lines become rows
+
+Every line of the raw file (split where Python's `str.splitlines()` splits, as `moxy_dump.py` does) is classified as one of: **data**, **could not be read**, **other text** (no digits), **delimiter** (only commas and spaces), **echo** (`gd`), **prompt** (`>`), **blank**. The counts must add up to the line count.
+
+- A data line is `M-D,h:m:s,…`. Accepted: surrounding whitespace, spaces around commas, quotes around fields (including date and time), a stray leading `>`, no zero padding, missing fields, extra fields. Field text is kept as written after trimming whitespace and then double quotes (exactly as `moxy_dump.py`).
+- A line containing digits that is not readable data (no month-day date, no h:m:s time, impossible date such as `2-30` or `13-1`, impossible time such as `25:0:0`, 29 February in a non-leap year) is **listed as could not be read** with its line number, text and reason. The accounting check then fails and erase is blocked.
+- **Year:** the year of recording, unless that makes the date later than the download date plus an allowance (one day, more if the sensor clock is ahead of the computer); then the year before. Every such row is counted and listed by line.
+- Rows are sorted by time (stable, so duplicate timestamps stay in file order). A gap of more than 30 minutes starts a new session.
+
+### Accounting check
+
+Shown after every export and written to the check report. It passes only if all lines are classified, every data row is in a session, no line was unreadable, and the session files and the all-rows file **read back from disk** each hold every data row, and the raw file reads back byte for byte. A failure is shown in red and blocks erasing.
+
+### Erase
+
+Enabled only after, in the same page visit, a sensor download was saved, ended with the sensor's end prompt, passed the accounting check, and found at least one session; and the sensor is still connected. The user types `erase`. The page then wakes the sensor, checks the `ver` reply matches, **reads the sensor again (`gd`) and checks it holds exactly the same data lines**, then sends `cd`, reads the reply, waits 3 s and sends `exit`. Any difference: nothing is erased. The button locks after one erase. Erase is off in demo mode.
+
+### Sensor clock
+
+On every connect: `time` is read, the computer clock noted at the moment of the reply, both shown with the difference. More than 2 minutes is red, and the session table adds "Start, corrected (approx.)" = sensor start − offset. An unreadable reply is shown raw with a request to compare by eye. The page never sets the clock. The staff process is in section 5 of the manual.
 
 ## Demo mode
 
-Open `index.html?demo=1`. A banner reads "Demo mode: simulated sensor" and a fake serial port answers the full command sequence from `tests/fixtures/ringbuffer.txt`, sending bytes in irregular chunks with delays. The fake sensor clock runs 3 minutes 10 seconds slow, so the clock warning shows. Files are written to whatever folder you choose, so use a scratch folder.
+`index.html?demo=1`: a simulated sensor serves `src/demo-log.txt` (five recordings including a 24-row recording on 28 October; sensor clock 3 min 10 s slow). A sticky banner "Demo mode: simulated sensor", folders named `DEMO_…`, "Simulated sensor" in place of the firmware and in the first line of every file, no port picker, erase off.
 
-For testing error messages: `?demo=1&scenario=nopick` (port picker closed), `scenario=busy` (port in use), `scenario=silent` (sensor never answers).
+Scenarios for training and testing: `&scenario=` `damaged` (unreadable lines), `empty` (0 sessions), `pause` (6 s pause mid-download), `early` (early `>`), `unplug`, `busy`, `silent`, `nopick`, `policy`, `clockok`, `clockbad` (unreadable clock reply).
 
-## Deploy to GitHub Pages
-
-1. Push this repository to GitHub.
-2. In the repository, open **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, branch **`main`**, folder **`/ (root)`**, and click **Save**.
-4. After a minute the page is live at `https://<user>.github.io/<repository>/`. GitHub Pages serves HTTPS, which Web Serial needs.
-
-Only `index.html` is needed at runtime. Everything else is source, tests and documentation.
-
-## Sensor clock
-
-The app reads the sensor clock on every connect and never sets it. More than 2 minutes' difference is flagged; the folder records `computer_clock` and `clock_offset_seconds`, and the session table adds a "Start, corrected" column (sensor start minus the offset). CSV times are left as the sensor recorded them. The rule and the resync process for lab staff are in section 4 of the user manual.
-
-## Troubleshooting on a computer with the sensor
-
-`tools/moxy_probe.py` is a read-only diagnostic download (it can only send CR, `ver`, `time`, `batt`, `um`, `gd`, `exit`; never `cd`). Unlike the app it keeps listening until the sensor has been silent for 30 s, records the timing of every chunk, and reports what the app's stop rule would have kept, every `>` in the stream, pauses, rejected lines, all sessions (kept and dropped) and the clock offset.
-
-On a Mac:
+## Checking real raw files from the command line
 
 ```
-git clone https://github.com/drmattchoo/moxy-web-export
-cd moxy-web-export
-bash tools/setup-mac.sh                     # makes .venv with pyserial
-.venv/bin/python tools/moxy_probe.py --list # the Moxy should be listed
-.venv/bin/python tools/moxy_probe.py        # writes probe_<stamp>/ with report.txt
+node tools/check-raw.mjs raw_gd_20261120_101500.txt                  # print the check report
+node tools/check-raw.mjs raw_gd_20261120_101500.txt --lines 28       # every line dated *-28 with its kind
+node tools/check-raw.mjs raw.txt --date 2026-11-20 --year 2026 --info device_info_20261120_101500.txt --out new-folder
 ```
 
-`--raw path/to/raw_gd_<stamp>.txt` analyses a file the app already saved. Probe folders contain participant data and are ignored by git.
+Same code as the page. Exit code 0 if the accounting check passes. Put real files in `tests/real/` (ignored by git: participant data must not be committed).
 
 ## Development
 
-- `moxy-core.js` holds all parsing, session splitting and file formatting as pure functions. `index.html` carries a verbatim copy, plus the demo fixture and the base64 fonts. After editing `moxy-core.js`, a fixture or a font, run `node tools/sync.mjs`. A test fails if the copies differ.
-- `tools/make_fixtures.py` regenerates the raw dumps in `tests/fixtures/`.
-- Fonts: Atkinson Hyperlegible and IBM Plex Mono, latin subset, regular and bold, under the SIL Open Font License (`tools/fonts/`).
+```
+src/core.js       lines -> rows -> sessions -> files; accounting check; check report (pure functions)
+src/sensor.js     console protocol over Web Serial; command whitelist
+src/sim.js        simulated sensor and port (demo mode and tests)
+src/app.js        the page
+src/page.html, src/styles.css, src/demo-log.txt
+tools/build.mjs   builds index.html from src/ (fonts in tools/fonts, SIL OFL)
+tools/make-fixtures.mjs   synthetic test downloads in tests/fixtures/ and src/demo-log.txt
+tools/check-raw.mjs       command-line checker
+tools/build-manual.mjs    screenshots and docs/Moxy-Data-Export-User-Manual.pdf from docs/manual.html
+moxy_dump.py      the lab's reference script v1.0, used by the compatibility test
+```
 
-## Running the tests
+After editing anything in `src/`, run `node tools/build.mjs` and commit `index.html` too (the tests fail if it is out of date).
 
-Requirements: Python 3, Node 18 or later, and Playwright with Chromium (`npm install && npx playwright install chromium`). The reference script `moxy_dump.py` v1.0 is in the repository root; pyserial is not needed for the tests.
+### Tests
+
+Needs Node 18+, Python 3 (no pyserial needed) and Playwright with Chromium (`npm install && npx playwright install chromium`).
 
 ```
-npm test
+npm test          # build check, then all tests
+npm run test:unit # without the browser
 ```
 
-This runs:
+- `tests/core.test.mjs` (T4): ring buffer order, delimiters, non-padded times, 4/5/more fields, quotes and spaces, stray `>`, year rollover and a session across New Year, the clock allowance, 29 February, gaps, short sessions, impossible dates, garbage and non-ASCII bytes, the accounting check, the report, file formats.
+- `tests/parity.test.mjs` (T3): runs `moxy_dump.py`'s own parser on every fixture; every row it keeps is identical here, its session files are byte-identical where both tools keep the same rows, and nothing it drops is lost here. It also shows the script dropping the short 28 October recording that this tool keeps.
+- `tests/sensor.test.mjs` (T5): the protocol against the simulated sensor: 8N1 + DTR/RTS, wake retries, irregular chunks, early `>`, pauses, no end prompt, unplug, stop, busy port, the command whitelist, the erase sequence.
+- `tests/e2e.test.mjs` (T6, T7): the whole page in headless Chromium, in demo mode and in normal mode with a simulated port: files written and compared with the core, erase locking and the second-read guard, every message in requirements section 13, re-processing a saved file, and no horizontal scroll at 1280 and 400 px in light and dark mode.
 
-1. `python3 tests/parity.py`: imports `parse_line` and `split_sessions` from `moxy_dump.py`, follows its `main()` (ASCII decode with replacement, `splitlines`, minimum-rows filter, same CSV f-strings) and writes the expected session CSVs for each fixture to `tests/expected/` (not committed).
-2. `tests/parity.test.mjs`: runs `moxy-core.js` on the same raw dumps with a fixed "today" (2026-10-29) and compares every file **byte for byte**. Also checks the copy of the core inside `index.html`, plus unit tests for the helpers.
-3. `tests/e2e.test.mjs`: runs the whole flow in demo mode in headless Chromium with a stubbed folder picker writing to a temporary directory, and checks the written files match the parity outputs and the raw fixture exactly. Also checks the error messages, the erase guard, refusal of an existing folder, the unsupported-browser message, and that there is no horizontal scrolling at 1280 and 400 px in light and dark.
-4. `tests/test_probe.py`: runs `tools/moxy_probe.py` against a simulated sensor on a pseudo-terminal (`tests/fake_moxy.py`), for a complete download, a 7 s pause mid-download and an early `>`, and checks it only sends read-only commands.
+## Sensor interface (requirements section 4)
 
-The fixtures cover: out-of-order ring-buffer rows, `,,,,,` and ` ,,,,,` delimiter lines, non-zero-padded times, 5-, 7- and 8-field lines, quoted fields, mm-dd later than today (year rollover), a session across New Year, two sessions separated by more than 30 minutes, gaps of exactly 30 minutes inside a session, a session below the minimum rows, invalid dates, garbage lines, and field-level edge cases (spaces inside quotes, inner quotes, non-ASCII bytes, tabs, form-feed and other separators that Python's `splitlines` honours).
+From `moxy_dump.py` v1.0 and GoldenCheetah's `MoxyDevice.cpp`; **not yet confirmed on the lab's own unit** beyond what real downloads showed.
 
-## Differences from moxy_dump.py v1.0
+- USB virtual COM port, 115200 baud, 8 data bits, no parity, 1 stop bit; DTR and RTS on after opening. One program at a time.
+- Plain-text console; commands end with CR only; replies end with the prompt `>`; the command is echoed.
+- Wake: send CR, read until the reply (trailing whitespace stripped) ends with `>` or 2 s of silence; up to 5 tries. About 100 ms before each command.
+- Commands sent: CR, `ver`, `time`, `batt`, `um`, `gd`, `exit`; `cd` (erase) only from the guarded erase step. Nothing else can be sent (`src/sensor.js` refuses it).
+- `gd`: every byte is kept. The download ends when the data so far ends with `>` **and** then 3 s pass with nothing new (Advanced), or after 20 s of silence without a `>` (reported as incomplete), or on unplug, or Stop. Data arriving after an apparent end is kept and reported. Pauses over 1 s are reported.
+- Log lines: `M-D,h:m:s,SmO2_live,SmO2_avg,THb,lap[,extra]`, month-day only, not zero-padded; a ring buffer, so out of time order.
 
-The session CSV rows are identical. Deliberate differences:
+## Known gaps
 
-- **First comment line** names `moxy-web v1.1` instead of `moxy_dump.py v1.0`.
-- **Firmware line endings.** The script keeps the sensor's `\r\n` inside the firmware text, so its CSV comment line can contain a stray carriage return (some programs read that as a line break). The web app turns the line endings into `\n` first, so the comment line is clean, and `device_info` uses `\n` throughout.
-- **29 February.** If the year of recording is a leap year and a 29 February row would roll back to a non-leap year, the script stops with an error. The web app skips that row.
-- **`port:`** in `device_info` is the USB vendor/product id (browsers do not reveal the port name).
-- **Clock lines.** `device_info` has two extra lines at the end, `computer_clock` and `clock_offset_seconds`; the first seven lines keep the script's order.
-- **Erase** also checks the sensor's `ver` reply matches the sensor just downloaded, and needs a complete download with at least one session.
-
-## Sensor protocol
-
-Verified from `moxy_dump.py` and GoldenCheetah's open-source `MoxyDevice.cpp`.
-
-- USB virtual COM port, **115200 baud**, 8N1. After opening, DTR and RTS are set (pyserial's defaults).
-- Plain-text console. Commands end with `\r` (CR only). Replies end with the prompt `>`.
-- **Wake:** send `\r`, read until the reply (trailing whitespace stripped) ends with `>` or 2 s of silence. Up to 5 tries.
-- **Info:** `ver` (firmware), `time` (sensor clock), `batt` (battery), `um` (update mode). Each read until `>` or 3 s idle; the echoed command and the prompt are removed. About 100 ms wait before every write.
-- **Download:** `gd`. Every byte is kept. Stops when the last 64 bytes contain `\r\n` and end with `>` (trailing whitespace stripped), or 5 s idle once data has started, or 10 s with no data.
-- **Leave:** `exit`, then close the port.
-- **Erase:** `cd` erases all stored data. Wait 3 s, then `exit`. Reachable only through the guarded erase panel.
-- No other command is ever sent.
-
-### Log format
-
-Each data line is `M-D,h:m:s,SmO2_live,SmO2_avg,THb,lap[,extra]`: month-day with no year, not zero-padded (`10-27,9:5:3,61,62,12.31,0`).
-
-- Skipped: empty lines, lines of only commas and spaces, and lines not matching `^\s*(\d{1,2})-(\d{1,2}),(\d{1,2}):(\d{1,2}):(\d{1,2}),(.*)$`.
-- Fields after the time are split on commas, trimmed of whitespace and double quotes, and padded or truncated to 5 (`smo2_live, smo2_avg, thb, lap, extra`).
-- Year: the "Year of recording"; if that makes the date later than today, the year before. Invalid dates are skipped.
-- The log is a ring buffer, so rows are sorted by timestamp.
-- A gap of more than *gap* minutes (default 30) starts a new session. Sessions with fewer than *minimum rows* (default 30) are dropped.
+- **No real raw file from the lab's sensor has been checked yet** (requirements T1, T2, section 14). The extraction was designed against the specification and synthetic files only. The acceptance test for section 14 (every 28 October row exported, zero unaccounted) needs the real `raw_gd_*.txt`: run `node tools/check-raw.mjs <file>` and `--lines 28` on it.
+- The `time` reply format is unconfirmed (several formats are accepted; anything else is shown raw).
+- Reading the sensor twice in one connection (used by the erase check) is unconfirmed on real hardware (open question 4). If the second read fails, nothing is erased.
+- Real-sensor tests on a Mac and on Windows (T8) have not been done.
+- Any line in the download that contains digits but is not a readable data row blocks erase. If the real sensor sends such a header line, erase will stay blocked until the tool learns that line.

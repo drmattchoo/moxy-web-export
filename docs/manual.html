@@ -87,11 +87,13 @@ th { background: #efedea; }
 
 <h2 class="page">3. Checking the result</h2>
 <h3>The accounting check</h3>
-<p>The page counts every line of the raw download and sorts it into one of: data rows, lines that could not be read, other text, delimiter lines (only commas), the echoed <code>gd</code> command, prompt lines (<code>&gt;</code>) and blank lines. The counts must add up to the number of lines. It then <strong>reads the saved files back from the disk</strong> and checks that the all-rows file and the session files each hold every data row.</p>
+<p>The page counts every line of the raw download and sorts it into one of: data rows, lines that could not be read, other text, the sensor's column header line (<code>mm-dd,hh:mm:ss,SmO2 Live,…</code>), delimiter lines (only commas), the echoed <code>gd</code> command, prompt lines (<code>&gt;</code>) and blank lines. The counts must add up to the number of lines. It then <strong>reads the saved files back from the disk</strong> and checks that the all-rows file and the session files each hold every data row.</p>
 <p>A green box headed <strong>Accounting check: passed</strong> means nothing was lost. A red box means something needs attention: do not erase the sensor, and send the folder to the maintainer.</p>
 <h3>Lines that could not be read</h3>
 <p>A line that looks like data (it contains digits) but does not have a readable month-day date and time, or has an impossible date such as 30 February, is listed in a table with its line number and its text. It is also in the check report. The check fails and erasing is blocked.</p>
 <figure><img src="img/06-check-failed.png" alt="Accounting check failed"><figcaption>Three damaged lines are listed with their line numbers. The check failed; do not erase.</figcaption></figure>
+<h3>Gaps inside sessions</h3>
+<p>The sensor stores a row every 2 seconds, but not always: inside a recording there can be gaps of a few seconds to several minutes with no rows. The page counts them and the check report lists each one. They are in the sensor's memory, not caused by the download. Compare long gaps with the paper log (for example a pause in the protocol).</p>
 <h3>Rows per day</h3>
 <p>The rows-per-day table shows each calendar day found in the download. Check at a glance that every testing day on the paper log is there.</p>
 <h3>Sessions and short sessions</h3>

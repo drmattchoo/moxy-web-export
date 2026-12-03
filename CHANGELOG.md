@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.1.0, 3 December 2026
+
+Builds on v2.0.1. Checked against a second real download from the lab's sensor (20 November 2026, made with moxy-web v1.2; the file is study data and is not in the repository): 609 lines, 605 data rows, accounting check passed, rows identical to `moxy_dump.py` and to v1.2.
+
+- Gaps inside sessions (no rows stored for longer than twice the usual 2 s) are counted on screen and listed in the check report. The 20 November download had 36.
+- The check report shows the sensor's column header line.
+- Clock differences over an hour are shown in hours.
+- The simulated sensor and the demo data follow the real layout: no echo, leading CR LF, column header line, five fields with Session Ct, the real `time`, `batt` and `um` reply layouts, gaps inside recordings.
+- New synthetic fixture `tests/fixtures/realformat.txt` with the real file's structure, and `tests/real.test.mjs`, which checks every real download placed in the git-ignored `tests/real/` folder.
+- Known issue: the two real clock readings disagree on the order of day and month (see README, "Seen in real downloads").
+
 ## v2.0.1, 3 December 2026
 
 Fixes from the first download from the lab's sensor (firmware 2000195 v1.3, on a Mac).

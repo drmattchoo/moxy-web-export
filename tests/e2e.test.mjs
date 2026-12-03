@@ -98,7 +98,7 @@ test('demo mode: full flow, labels everywhere, erase off', async () => {
       assert.match(first, /Simulated sensor/, `first line of ${k}`);
     }
     const raw = Object.entries(files).find(([k]) => k.includes('raw_gd_'))[1].toString('latin1');
-    assert.equal(raw, 'Simulated sensor\r\ngd\r\n' + demoLog() + '\r\n>');
+    assert.equal(raw, 'Simulated sensor\r\n\r\n' + demoLog() + '\r\n>');
 
     await page.locator('#step6 summary').click();
     assert.ok(await page.locator('#btn-erase').isDisabled());
@@ -116,7 +116,7 @@ test('real path with simulated sensor: files match core, erase guarded and works
     await ready(page);
     await connect(page);
     assert.match(await msg(page, 'msg3'), /Sensor connected/);
-    assert.match(await page.locator('#i-firmware').innerText(), /Moxy Monitor FW 2.1.7/);
+    assert.match(await page.locator('#i-firmware').innerText(), /FW Part Number: 1234567 v1.3/);
     assert.match(await page.locator('#i-offset').innerText(), /20 seconds ahead/);
     // erase locked before a download
     await page.locator('#step6 summary').click();
@@ -126,14 +126,14 @@ test('real path with simulated sensor: files match core, erase guarded and works
     const get = (re) => Object.entries(files).find(([k]) => re.test(k));
     const [rawKey, rawBuf] = get(/raw_gd_/);
     assert.ok(rawKey.startsWith('2026-11-20_VO2-A_P007/'));
-    assert.equal(rawBuf.toString('latin1'), 'gd\r\n' + demoLog() + '\r\n>');
+    assert.equal(rawBuf.toString('latin1'), '\r\n' + demoLog() + '\r\n>');
     // every CSV matches what core produces from the same bytes
-    const fw = 'Moxy Monitor FW 2.1.7\nSN 00000 HW rev C';
+    const fw = 'FW Part Number: 1234567 v1.3\n LUT Part Number: SIM0000 v0.0.4';
     const a = core.analyse(new Uint8Array(rawBuf), { year: 2026, referenceDate: { year: 2026, month: 11, day: 20 }, clockOffsetSeconds: 20 });
     for (const s of a.sessions) assert.equal(get(new RegExp(s.fileName))[1].toString('utf8'), core.sessionCsv(s, fw));
     assert.equal(get(/all_rows_/)[1].toString('utf8'), core.allRowsCsv(a, fw));
     const info = get(/device_info_/)[1].toString('utf8').split('\n');
-    assert.deepEqual(info.map((l) => l.split(':')[0]).slice(0, 9), ['firmware', 'SN 00000 HW rev C', 'device_clock', 'battery', 'update_mode', 'port', 'script', 'downloaded_at', 'computer_clock']);
+    assert.deepEqual(info.map((l) => l.split(':')[0]).slice(0, 9), ['firmware', ' LUT Part Number', 'device_clock', '2026-20-11 12', 'battery', 'battery state', 'update_mode', 'port', 'script']);
     assert.match(info.join('\n'), /clock_offset_seconds: \+20\n$/);
     assert.match(info.join('\n'), /port: USB vendor 0x16c0 product 0x0483/);
     const report = get(/check_report_/)[1].toString('utf8');
@@ -261,7 +261,7 @@ test('early ">" and a pause mid-download: nothing lost, reported', async () => {
     assert.match(text, /paused 2 times/);
     assert.match(text, /started with a stray ">"/);
     const raw = Object.entries(await readFiles(page)).find(([k]) => k.includes('raw_gd_'))[1].toString('latin1');
-    assert.equal(raw.replace('>', ''), 'gd\r\n' + demoLog() + '\r\n>');
+    assert.equal(raw.replace('>', ''), '\r\n' + demoLog() + '\r\n>');
   } finally {
     await context.close();
   }

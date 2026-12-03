@@ -1,12 +1,12 @@
 {
   "name": "moxy-web-export",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "description": "Moxy Data Export: copy every stored reading from a USB Moxy sensor into CSV files, in Chrome or Edge.",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs --check && node --test tests/core.test.mjs tests/sensor.test.mjs tests/parity.test.mjs tests/e2e.test.mjs",
-    "test:unit": "node --test tests/core.test.mjs tests/sensor.test.mjs tests/parity.test.mjs",
+    "test": "node tools/build.mjs --check && node --test tests/core.test.mjs tests/sensor.test.mjs tests/parity.test.mjs tests/real.test.mjs tests/e2e.test.mjs",
+    "test:unit": "node --test tests/core.test.mjs tests/sensor.test.mjs tests/parity.test.mjs tests/real.test.mjs",
     "fixtures": "node tools/make-fixtures.mjs",
     "manual": "node tools/build-manual.mjs",
     "check-raw": "node tools/check-raw.mjs"

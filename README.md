@@ -1,6 +1,6 @@
 # Moxy Data Export
 
-A web page that copies **every** stored reading from an older **USB Moxy muscle-oxygen (NIRS) sensor** into CSV files on the computer. Nothing to install, nothing uploaded. Version 2.0.0, rewritten from scratch against [`REQUIREMENTS.md`](REQUIREMENTS.md).
+A web page that copies **every** stored reading from an older **USB Moxy muscle-oxygen (NIRS) sensor** into CSV files on the computer. Nothing to install, nothing uploaded. Version 2.1.0, rewritten from scratch against [`REQUIREMENTS.md`](REQUIREMENTS.md).
 
 The rule it is built around: every data line the sensor sends ends up in the CSV files, or is listed on screen and in a saved check report by line number. Nothing is dropped without being counted and shown.
 
@@ -50,7 +50,7 @@ A new folder per export (never overwritten; refused if it exists). `<stamp>` is 
 Session CSV format:
 
 ```
-# <firmware, line breaks replaced by " | "> | Moxy Data Export v2.0.0
+# <firmware, line breaks replaced by " | "> | Moxy Data Export v2.1.0
 # year assumed from --year / today's date; device log stores mm-dd only
 date,time,smo2_live,smo2_avg,thb,lap,extra
 2026-10-27,09:05:01,62,62,12.33,0,
@@ -60,12 +60,13 @@ Times are the sensor's own clock times and are never shifted.
 
 ### How lines become rows
 
-Every line of the raw file (split where Python's `str.splitlines()` splits, as `moxy_dump.py` does) is classified as one of: **data**, **could not be read**, **other text** (no digits), **delimiter** (only commas and spaces), **echo** (`gd`), **prompt** (`>`), **blank**. The counts must add up to the line count.
+Every line of the raw file (split where Python's `str.splitlines()` splits, as `moxy_dump.py` does) is classified as one of: **data**, **could not be read**, **other text** (no digits), **column header** (the sensor's `mm-dd,hh:mm:ss,SmO2 Live,…` line), **delimiter** (only commas and spaces), **echo** (`gd`), **prompt** (`>`), **blank**. The counts must add up to the line count.
 
 - A data line is `M-D,h:m:s,…`. Accepted: surrounding whitespace, spaces around commas, quotes around fields (including date and time), a stray leading `>`, no zero padding, missing fields, extra fields. Field text is kept as written after trimming whitespace and then double quotes (exactly as `moxy_dump.py`).
 - A line containing digits that is not readable data (no month-day date, no h:m:s time, impossible date such as `2-30` or `13-1`, impossible time such as `25:0:0`, 29 February in a non-leap year) is **listed as could not be read** with its line number, text and reason. The accounting check then fails and erase is blocked.
 - **Year:** the year of recording, unless that makes the date later than the download date plus an allowance (one day, more if the sensor clock is ahead of the computer); then the year before. Every such row is counted and listed by line.
 - Rows are sorted by time (stable, so duplicate timestamps stay in file order). A gap of more than 30 minutes starts a new session.
+- Gaps inside a session (spacing over twice the usual interval, 2 s on the lab's sensor) are counted on screen and listed in the check report: times for which the sensor holds no rows.
 
 ### Accounting check
 
@@ -124,23 +125,35 @@ npm run test:unit # without the browser
 - `tests/core.test.mjs` (T4): ring buffer order, delimiters, non-padded times, 4/5/more fields, quotes and spaces, stray `>`, year rollover and a session across New Year, the clock allowance, 29 February, gaps, short sessions, impossible dates, garbage and non-ASCII bytes, the accounting check, the report, file formats.
 - `tests/parity.test.mjs` (T3): runs `moxy_dump.py`'s own parser on every fixture; every row it keeps is identical here, its session files are byte-identical where both tools keep the same rows, and nothing it drops is lost here. It also shows the script dropping the short 28 October recording that this tool keeps.
 - `tests/sensor.test.mjs` (T5): the protocol against the simulated sensor: 8N1 + DTR/RTS, wake retries, irregular chunks, early `>`, pauses, no end prompt, unplug, stop, busy port, the command whitelist, the erase sequence.
+- `tests/real.test.mjs` (T1, T2): every `raw_gd_*.txt` in `tests/real/` (git-ignored; real recordings are study data and are never committed) must have no unreadable lines, pass the accounting check, and keep every row `moxy_dump.py` keeps. Skipped when the folder is empty.
 - `tests/e2e.test.mjs` (T6, T7): the whole page in headless Chromium, in demo mode and in normal mode with a simulated port: files written and compared with the core, erase locking and the second-read guard, every message in requirements section 13, re-processing a saved file, and no horizontal scroll at 1280 and 400 px in light and dark mode.
 
 ## Sensor interface (requirements section 4)
 
-From `moxy_dump.py` v1.0 and GoldenCheetah's `MoxyDevice.cpp`; **not yet confirmed on the lab's own unit** beyond what real downloads showed.
+From `moxy_dump.py` v1.0 and GoldenCheetah's `MoxyDevice.cpp`, checked against one real download from the lab's sensor (20 November 2026, made with moxy-web v1.2).
 
 - USB virtual COM port, 115200 baud, 8 data bits, no parity, 1 stop bit; DTR and RTS on after opening. One program at a time.
-- Plain-text console; commands end with CR only; replies end with the prompt `>`; the command is echoed.
+- Plain-text console; commands end with CR only; replies end with the prompt `>`. The specification says commands are echoed; the real sensor does not echo (see below), and the tool handles both.
 - Wake: send CR, read until the reply (trailing whitespace stripped) ends with `>` or 2 s of silence; up to 5 tries. About 100 ms before each command.
 - Commands sent: CR, `ver`, `time`, `batt`, `um`, `gd`, `exit`; `cd` (erase) only from the guarded erase step. Nothing else can be sent (`src/sensor.js` refuses it).
 - `gd`: every byte is kept. The download ends when the data so far ends with `>` **and** then 3 s pass with nothing new (Advanced), or after 20 s of silence without a `>` (reported as incomplete), or on unplug, or Stop. Data arriving after an apparent end is kept and reported. Pauses over 1 s are reported.
 - Log lines: `M-D,h:m:s,SmO2_live,SmO2_avg,THb,lap[,extra]`, month-day only, not zero-padded; a ring buffer, so out of time order.
 
+### Seen in real downloads (20 November and 3 December 2026)
+
+- Firmware reply: `FW Part Number: 2000195 v1.3` / ` LUT Part Number: SN0705 v0.0.4` (two lines). USB vendor 0x0403, product 0x6015 (an FTDI USB-serial chip).
+- **No echo.** The `gd` reply starts with CR LF, then a **column header line** `mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct`, then the data lines (CR LF), a blank line and `>`. Other replies are not echoed either: `moxy_dump.py` cut "batt" out of `battery value: …` and wrote `ery value: …` (fixed in v2.0.1, also in `moxy_dump.py`).
+- Five fields after the time: SmO2 Live, SmO2 Averaged (equal to Live in update mode 2, "No Smooth"), THb, Lap, **Session Ct**. In the CSV files the fifth is the `extra` column.
+- `batt`: `battery value: …` / `battery state: …` (BATTERY_GOOD, BATTERY_OK). `um`: `Update Mode: 2 (No Smooth)`.
+- Rows are 2 s apart, in time order, with gaps of seconds to minutes inside recordings (36 gaps in 605 rows on 20 November). v1.2 read the sensor twice in that connection and got identical bytes, so the gaps are in the sensor's memory, and a second `gd` in one connection worked (open question 4).
+- **`time` reply, and a conflict.** The reply is a label line `yyyy-dd-mm hour:min:sec`, then the date and time, not zero-padded. A reset clock reads from `1970-1-1`.
+  - On 3 December it read `2026-3-12 13:37:50`: year-**day-month**, as labelled (10 s off the computer).
+  - On 20 November it read `2026-11-20 8:56:16`: year-**month-day** (that was the download date), which is not a date when read as labelled.
+  - The tool reads the clock as labelled (year-day-month) and treats the 20 November form as unreadable, showing the raw reply. Between the two readings the clock was reset and set again, so the day and month may have been stored the other way round. The data rows of 20 November are month-day (`11-18`), like the November clock. **If rows recorded after the clock was set on 3 December come out day-month (`3-12` for 3 December), they would be dated wrongly (12 March), and nothing in the file would show it.** Check with a short test recording (see Known gaps).
+
 ## Known gaps
 
-- **No real raw file from the lab's sensor has been checked yet** (requirements T1, T2, section 14). The extraction was designed against the specification and synthetic files only. The acceptance test for section 14 (every 28 October row exported, zero unaccounted) needs the real `raw_gd_*.txt`: run `node tools/check-raw.mjs <file>` and `--lines 28` on it.
-- The `time` reply format is unconfirmed (several formats are accepted; anything else is shown raw).
-- Reading the sensor twice in one connection (used by the erase check) is unconfirmed on real hardware (open question 4). If the second read fails, nothing is erased.
-- Real-sensor tests on a Mac and on Windows (T8) have not been done.
-- Any line in the download that contains digits but is not a readable data row blocks erase. If the real sensor sends such a header line, erase will stay blocked until the tool learns that line.
+- **Day and month order after the 3 December clock setting is unconfirmed** (see above). Before testing participants: make a short test recording, download it, and check that the rows per day show today's date. If they show a date with day and month swapped, reset the sensor clock and tell the maintainer; do not use the export.
+- **Two real downloads checked.** The 20 November download: 609 lines, 605 data rows, all accounted for, rows identical to `moxy_dump.py` and to moxy-web v1.2. It holds **no rows dated 28 October** (27 October: 70 rows; 18 November: 535 rows), so the section 14 acceptance test needs the download that did contain 28 October rows, if there was one.
+- Erase has not been tried on the real sensor with this version, and real-sensor tests with this version on Windows (T8) have not been done.
+- Any line in the download that contains digits but is not a readable data row or the column header blocks erase until the tool learns that line.

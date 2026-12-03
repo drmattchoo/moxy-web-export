@@ -28,15 +28,16 @@ test('opens 115200 8N1 with DTR and RTS, wakes, reads info, downloads every byte
   assert.deepEqual(port.openOptions, SERIAL_OPTIONS);
   assert.deepEqual(port.signals, { dataTerminalReady: true, requestToSend: true });
   assert.ok(await link.wake());
-  assert.equal((await link.command('ver')).text, 'Moxy Monitor FW 2.1.7\nSN 00000 HW rev C');
-  assert.match((await link.command('time')).text, /^\d{1,2}-\d{1,2} \d{1,2}:\d{1,2}:\d{1,2}$/);
+  assert.equal((await link.command('ver')).text, 'FW Part Number: 1234567 v1.3\n LUT Part Number: SIM0000 v0.0.4');
+  assert.equal((await link.command('batt')).text, 'battery value: 1008\nbattery state: BATTERY_GOOD', 'no echo: nothing cut off');
+  assert.match((await link.command('time')).text, /^yyyy-dd-mm hour:min:sec\n\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}:\d{2}$/);
   const r = await dl(link);
   assert.equal(r.reason, 'prompt');
   assert.ok(r.endedWithPrompt);
-  assert.equal(Buffer.from(r.bytes).toString('latin1'), `gd\r\n${LOG}\r\n>`);
+  assert.equal(Buffer.from(r.bytes).toString('latin1'), `\r\n${LOG}\r\n>`);
   assert.ok(r.chunkCount > 5, 'arrives in pieces');
   await link.close();
-  assert.deepEqual(sensor.commands, ['', 'ver', 'time', 'gd', 'exit']);
+  assert.deepEqual(sensor.commands, ['', 'ver', 'batt', 'time', 'gd', 'exit']);
 });
 
 test('only allowed commands can be sent; cd only through erase()', async () => {
@@ -56,7 +57,7 @@ test('an early ">" followed by more data does not end the download', async () =>
   const r = await dl(link);
   assert.ok(r.endedWithPrompt);
   assert.equal(r.afterEnd.length, 1);
-  assert.equal(Buffer.from(r.bytes).toString('latin1').replace('>', ''), `gd\r\n${LOG}\r\n>`);
+  assert.equal(Buffer.from(r.bytes).toString('latin1').replace('>', ''), `\r\n${LOG}\r\n>`);
   await link.close();
 });
 
@@ -65,7 +66,7 @@ test('a pause without a prompt shorter than the silence limit does not end it', 
   await link.wake();
   const r = await dl(link);
   assert.ok(r.endedWithPrompt);
-  assert.equal(r.bytes.length, LOG.length + 7);
+  assert.equal(r.bytes.length, LOG.length + 5);
   assert.ok(r.pauses.some((p) => p.ms >= 800));
 });
 
@@ -75,7 +76,7 @@ test('no end prompt: ends after the silence limit, not complete', async () => {
   const r = await dl(link);
   assert.equal(r.reason, 'silence');
   assert.equal(r.endedWithPrompt, false);
-  assert.equal(r.bytes.length, LOG.length + 4);
+  assert.equal(r.bytes.length, LOG.length + 2);
 });
 
 test('unplug mid-download: partial bytes returned, reason unplugged', async () => {
@@ -119,6 +120,6 @@ test('erase: wake, cd, wait, exit', async () => {
   assert.ok(sensor.erased);
   assert.deepEqual(sensor.commands, ['', '', 'cd', 'exit']);
   const again = await dl(link);
-  assert.equal(Buffer.from(again.bytes).toString('latin1'), 'gd\r\n\r\n>');
+  assert.equal(Buffer.from(again.bytes).toString('latin1'), '\r\n\r\n>');
   await link.close();
 });

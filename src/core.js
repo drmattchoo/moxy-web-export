@@ -18,7 +18,7 @@
   'use strict';
 
   const TOOL_NAME = 'Moxy Data Export';
-  const VERSION = '2.0.1';
+  const VERSION = '2.1.0';
   const TOOL = `${TOOL_NAME} v${VERSION}`;
 
   // Kept word for word from moxy_dump.py v1.0 so files from either tool
@@ -233,6 +233,7 @@
     const rows = [];
     const rejected = [];
     const other = [];
+    const headers = [];
     const movedLines = [];
     const strayLines = [];
     const moreLines = [];
@@ -250,6 +251,7 @@
       if (r.kind !== 'data') {
         counts[r.kind]++;
         if (r.kind === 'other') other.push({ line, text: showLine(lineLatin) });
+        if (r.kind === 'header') headers.push({ line, text: showLine(lineLatin) });
         return;
       }
       let y = year;
@@ -307,6 +309,8 @@
       perDay: [...perDay.entries()].map(([date, n]) => ({ date, rows: n })),
       rejected,
       other,
+      headers,
+      gaps: sessionGaps(sessions),
       movedLines,
       strayLines,
       moreLines,
@@ -365,6 +369,36 @@
         lastSmo2: last.fields[0],
       };
     });
+  }
+
+  /*
+   * Gaps inside sessions: times where the sensor holds no row although the
+   * session goes on. Rows normally come every `interval` seconds (the median
+   * spacing; 2 s on the lab's sensor). A gap is a spacing of more than twice
+   * that. The real download of 20 November 2026 had 36 such gaps, and a
+   * second read gave the same bytes, so they are in the sensor's memory.
+   */
+  function sessionGaps(sessions) {
+    const steps = [];
+    for (const s of sessions) {
+      for (let i = 1; i < s.rows.length; i++) steps.push((s.rows[i].t - s.rows[i - 1].t) / 1000);
+    }
+    const positive = steps.filter((x) => x > 0).sort((a, b) => a - b);
+    const interval = positive.length ? positive[Math.floor((positive.length - 1) / 2)] : null;
+    const list = [];
+    if (interval) {
+      for (const s of sessions) {
+        for (let i = 1; i < s.rows.length; i++) {
+          const sec = (s.rows[i].t - s.rows[i - 1].t) / 1000;
+          if (sec > 2 * interval) {
+            list.push({ session: s.index, after: `${s.rows[i - 1].date} ${s.rows[i - 1].time}`, seconds: sec,
+              missing: Math.round(sec / interval) - 1 });
+          }
+        }
+      }
+    }
+    return { interval, list, missing: list.reduce((n, g) => n + g.missing, 0),
+      longest: list.reduce((m, g) => Math.max(m, g.seconds), 0) };
   }
 
   // ---- Files ---------------------------------------------------------------
@@ -547,7 +581,8 @@
     if (a < 1) return 'the sensor and the computer agree';
     const side = off < 0 ? 'behind' : 'ahead of';
     if (a < 60) return `the sensor is ${a} second${a === 1 ? '' : 's'} ${side} the computer`;
-    if (a < 86400) return `the sensor is ${(a / 60).toFixed(1)} minutes ${side} the computer`;
+    if (a < 3600) return `the sensor is ${(a / 60).toFixed(1)} minutes ${side} the computer`;
+    if (a < 86400) return `the sensor is ${(a / 3600).toFixed(1)} hours ${side} the computer`;
     return `the sensor is ${(a / 86400).toFixed(1)} days ${side} the computer`;
   }
 
@@ -701,6 +736,17 @@
     hr(`Other text in the download (${a.other.length})`);
     if (!a.other.length) L.push('None.');
     for (const r of a.other) L.push(`  line ${r.line}: ${r.text}`);
+
+    if (a.headers.length) {
+      hr('Column header from the sensor');
+      for (const h of a.headers) L.push(`  line ${h.line}: ${h.text}`);
+      L.push('  In the CSV files these columns are smo2_live, smo2_avg, thb, lap, extra.');
+    }
+
+    hr(`Gaps inside sessions (${a.gaps.list.length})`);
+    if (a.gaps.interval) L.push(`Rows are normally ${a.gaps.interval} s apart. Listed: spacings over ${2 * a.gaps.interval} s, where the sensor holds no row.`);
+    if (!a.gaps.list.length) L.push('None.');
+    for (const g of a.gaps.list) L.push(`  session ${g.session}: ${formatDuration(Math.round(g.seconds))} after ${g.after} (about ${g.missing} rows not stored)`);
 
     hr(`Rows given the previous year (${a.movedLines.length})`);
     L.push(a.movedLines.length ? `  lines ${lineRanges(a.movedLines, 1000)}` : 'None.');

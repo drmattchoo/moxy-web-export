@@ -1,6 +1,6 @@
 {
   "name": "moxy-web-export",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Moxy Data Export: copy every stored reading from a USB Moxy sensor into CSV files, in Chrome or Edge.",
   "scripts": {

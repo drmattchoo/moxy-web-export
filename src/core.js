@@ -18,7 +18,7 @@
   'use strict';
 
   const TOOL_NAME = 'Moxy Data Export';
-  const VERSION = '2.0.0';
+  const VERSION = '2.0.1';
   const TOOL = `${TOOL_NAME} v${VERSION}`;
 
   // Kept word for word from moxy_dump.py v1.0 so files from either tool
@@ -35,11 +35,15 @@
     silenceSeconds: 20,  // silence without an end prompt that ends a download
   });
   const CLOCK_LIMIT_SECONDS = 120;
+  // A sensor clock that lost power restarts at 1 January 1970, so it reads
+  // decades behind. Ten years behind or more counts as a reset clock.
+  const CLOCK_RESET_SECONDS = 10 * 365 * 86400;
 
-  const KINDS = ['data', 'rejected', 'other', 'delimiter', 'echo', 'prompt', 'blank'];
+  const KINDS = ['data', 'rejected', 'header', 'other', 'delimiter', 'echo', 'prompt', 'blank'];
   const KIND_LABELS = {
     data: 'data rows',
     rejected: 'lines that could not be read',
+    header: 'column header lines (mm-dd,hh:mm:ss,...)',
     other: 'other text (no digits, not data)',
     delimiter: 'delimiter lines (commas only)',
     echo: 'echoed command (gd)',
@@ -157,7 +161,7 @@
 
   /*
    * Classify one line (Latin-1 text of its bytes). Returns
-   *   { kind: 'blank' | 'delimiter' | 'prompt' | 'echo' | 'other' }
+   *   { kind: 'blank' | 'delimiter' | 'prompt' | 'echo' | 'header' | 'other' }
    *   { kind: 'rejected', reason }
    *   { kind: 'data', month, day, h, mi, s, fields, stray, text }
    * Dates are checked against the calendar later, once the year is known.
@@ -175,6 +179,9 @@
       if (/^[, ]+$/.test(u)) return { kind: 'delimiter' };
     }
     if (u === 'gd') return { kind: 'echo' };
+    // The sensor sends a column header before the rows:
+    // "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct".
+    if (/^"?mm-dd"?\s*,\s*"?hh:mm:ss"?\s*(,|$)/i.test(u)) return { kind: 'header' };
 
     const parts = u.split(',');
     const dateField = trimField(parts[0]);
@@ -482,10 +489,16 @@
 
   const endsWithPrompt = (text) => text.replace(/\s+$/, '').endsWith('>');
 
-  // As moxy_dump.py: remove the first copy of the echoed command and the
-  // trailing prompt, strip whitespace; then use \n line endings.
+  // Remove the echoed command (only when the reply starts with it, on its
+  // own line) and the trailing prompt, strip whitespace; then use \n line
+  // endings. moxy_dump.py removed the first copy of the command anywhere,
+  // which turned the battery reply "battery value: 964" into "ery value: 964".
   function cleanReply(text, command) {
-    let s = command ? text.replace(command, '') : text;
+    let s = text;
+    if (command) {
+      const esc = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      s = s.replace(new RegExp(`^[${PY_WS}>]*${esc}(?=[\\r\\n]|$)`), '');
+    }
     s = pyStrip(s.replace(/>+$/, ''));
     s = pyStrip(s);
     return s.replace(/\r\n|\r/g, '\n');
@@ -495,6 +508,9 @@
    * Read the sensor clock reply. The lab unit's format is not yet confirmed
    * (requirements 20.2), so several forms are accepted:
    *   "M-D h:m:s", "M-D,h:m:s", "YYYY-MM-DD hh:mm:ss", "MM/DD/YYYY hh:mm:ss".
+   * The lab unit (firmware 2000195 v1.3) labels its reply
+   * "yyyy-dd-mm hour:min:sec", e.g. "1970-1-1 0:15:34": when that label is
+   * present the four-digit-year form is read as year-day-month.
    * A month-day reply takes its year from `now` (the previous year if that
    * would put it more than a day in the future). Returns a local Date or null.
    */
@@ -504,6 +520,7 @@
     let y, mo, d, hh, mi, ss;
     if ((m = /(\d{4})-(\d{1,2})-(\d{1,2})[ ,T]+(\d{1,2}):(\d{1,2}):(\d{1,2})/.exec(s))) {
       [y, mo, d, hh, mi, ss] = m.slice(1).map(Number);
+      if (/yyyy-dd-mm/i.test(s)) [mo, d] = [d, mo];
     } else if ((m = /(\d{1,2})\/(\d{1,2})\/(\d{2,4})[ ,T]+(\d{1,2}):(\d{1,2}):(\d{1,2})/.exec(s))) {
       [mo, d, y, hh, mi, ss] = m.slice(1).map(Number);
       if (y < 100) y += 2000;
@@ -535,6 +552,11 @@
   }
 
   const clockOk = (off) => off != null && Math.abs(off) <= CLOCK_LIMIT_SECONDS;
+  const clockReset = (off) => off != null && off <= -CLOCK_RESET_SECONDS;
+  // A corrected start is given only for a clock that is off but still
+  // running from a real date. After a reset, today's offset says nothing
+  // about the clock when earlier sessions were recorded.
+  const showCorrected = (off) => off != null && !clockOk(off) && !clockReset(off);
 
   // Sensor start time moved onto the computer's clock: start minus offset.
   function correctedStart(session, off) {
@@ -629,6 +651,9 @@
     L.push(`Download date:            ${s.referenceDate}`);
     L.push(`Rows dated after ${s.cutoff} were given the year ${s.year - 1}.`);
     L.push(`Sensor clock offset:      ${s.clockOffsetSeconds == null ? 'unknown' : `${s.clockOffsetSeconds} s (${describeOffset(s.clockOffsetSeconds)})`}`);
+    if (clockReset(s.clockOffsetSeconds)) {
+      L.push('The sensor clock had been reset (it counts from 1 January 1970). No corrected start times are given.');
+    }
     L.push(`New session after a gap of more than ${s.gapMinutes} minutes.`);
     L.push(`Sessions under ${s.minRows} rows are labelled short (and still exported).`);
     if (ctx.download && ctx.download.quietSeconds != null) {
@@ -660,7 +685,7 @@
 
     hr(`Sessions (${a.sessions.length})`);
     const off = ctx.clockOffsetSeconds;
-    const corrected = off != null && !clockOk(off);
+    const corrected = showCorrected(off);
     for (const x of a.sessions) {
       L.push(`  ${String(x.index).padStart(3)}. ${x.start} to ${x.end}, ${formatDuration(x.durationSeconds)}, ` +
         `${fmtInt(x.rows.length)} rows, SmO2 ${x.firstSmo2} to ${x.lastSmo2}${x.short ? ', SHORT' : ''}` +
@@ -701,13 +726,13 @@
 
   return {
     TOOL_NAME, VERSION, TOOL, YEAR_COMMENT, CSV_HEADER, ALL_ROWS_HEADER, DEFAULTS,
-    CLOCK_LIMIT_SECONDS, KINDS, KIND_LABELS,
+    CLOCK_LIMIT_SECONDS, CLOCK_RESET_SECONDS, KINDS, KIND_LABELS,
     pyStrip, trimField, bytesToLatin1, latin1ToBytes, decodeAscii, splitLines, showLine,
     isValidDate, compareDates, addDays, dateText, localDateOf, parseDateText, longDate, allowanceDays,
     readLine, analyse, splitSessions,
     sessionCsv, allRowsCsv, countCsvRows, deviceInfoText, parseDeviceInfo, firmwareLine,
     isValidCode, folderName, stamp, localIso, parseRawFileName, portLabel, formatDuration, fmtInt,
     endsWithPrompt, cleanReply, parseSensorClock, clockOffsetSeconds, describeOffset, clockOk,
-    correctedStart, accounting, lineRanges, checkReport,
+    clockReset, showCorrected, correctedStart, accounting, lineRanges, checkReport,
   };
 });

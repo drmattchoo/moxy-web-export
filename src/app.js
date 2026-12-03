@@ -413,6 +413,10 @@
     if (off == null) {
       say('clock-msg', 'warn', `The sensor clock reply could not be read. The sensor replied: "${s.clockRaw.replace(/\s+/g, ' ').trim() || '(nothing)'}". ` +
         'Compare the sensor clock with the computer clock by eye and note the difference on the paper session log.');
+    } else if (C.clockReset(off)) {
+      say('clock-msg', 'error', `The sensor clock has been reset: it reads ${s.deviceClock.split('\n').pop()}, counting from 1 January 1970. ` +
+        'Recordings already on the sensor keep the dates and times the clock showed when they were made; they are not corrected. ' +
+        'New recordings will be dated 1 January until the clock is set. Download first, then set the sensor clock with Moxy\'s own set-up software and connect again to check it.');
     } else if (!C.clockOk(off)) {
       say('clock-msg', 'error', `The sensor clock is more than 2 minutes off: ${C.describeOffset(off)}. ` +
         'Session times in the files are the sensor\'s times and are not changed. Download first; the difference is saved with the files. ' +
@@ -759,7 +763,7 @@
 
     // Sessions
     const off = r.clockOffsetSeconds;
-    const corrected = off != null && !C.clockOk(off);
+    const corrected = C.showCorrected(off);
     const head = ['#', 'Start', 'End', 'Duration', 'Rows', 'First SmO2', 'Last SmO2'];
     if (corrected) head.push('Start, corrected (approx.)');
     head.push('Label', 'File');

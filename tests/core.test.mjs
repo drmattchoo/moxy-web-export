@@ -231,3 +231,43 @@ test('sensor clock reply (12)', () => {
   assert.ok(!C.clockOk(121));
   assert.equal(C.cleanReply('ver\r\nFW 1\r\nSN 2\r\n>', 'ver'), 'FW 1\nSN 2');
 });
+
+test('real sensor replies (firmware 2000195 v1.3, 3 December 2026)', () => {
+  // No echo: the command text inside the reply must not be removed.
+  assert.equal(C.cleanReply('battery value: 964\r\nbattery state: BATTERY_OK\r\n>', 'batt'),
+    'battery value: 964\nbattery state: BATTERY_OK');
+  assert.equal(C.cleanReply('> batt\r\nbattery value: 964\r\n>', 'batt'), 'battery value: 964');
+  // The clock reply is labelled yyyy-dd-mm: 2026-3-12 is 3 December.
+  const now = new Date(2026, 11, 3, 13, 38, 0);
+  assert.equal(C.clockOffsetSeconds('yyyy-dd-mm hour:min:sec\r\n2026-3-12 13:37:50', now), -10);
+  assert.equal(C.clockOffsetSeconds('2026-12-03 13:37:50', now), -10);
+  // A reset clock: about 15 minutes after power-up it reads 1970-1-1 0:15:34.
+  const off = C.clockOffsetSeconds('yyyy-dd-mm hour:min:sec\r\n1970-1-1 0:15:34', now);
+  assert.ok(C.clockReset(off));
+  assert.ok(!C.showCorrected(off));
+  assert.ok(!C.clockReset(-190));
+  assert.ok(C.showCorrected(-190));
+  assert.ok(!C.showCorrected(30));
+  assert.ok(!C.clockReset(null));
+});
+
+test('the sensor column header line is counted, not rejected', () => {
+  assert.equal(C.readLine('mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct').kind, 'header');
+  assert.equal(C.readLine('>mm-dd,hh:mm:ss,SmO2 Live').kind, 'header');
+  const raw = 'gd\r\nmm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct\r\n' +
+    '10-27,9:5:49,78,78,12.31,0\r\n10-27,9:5:51,77,78,12.30,0\r\n>';
+  const a = C.analyse(C.latin1ToBytes(raw), { year: 2026, referenceDate: { year: 2026, month: 12, day: 3 }, clockOffsetSeconds: null });
+  assert.equal(a.counts.header, 1);
+  assert.equal(a.counts.rejected, 0);
+  assert.equal(a.counts.data, 2);
+  assert.equal(C.KINDS.reduce((n, k) => n + a.counts[k], 0), a.lineCount);
+});
+
+test('check report after a clock reset gives no corrected times', () => {
+  const raw = 'mm-dd,hh:mm:ss,SmO2 Live\r\n10-27,9:5:49,78,78,12.31,0\r\n';
+  const off = -1796304147;
+  const a = C.analyse(C.latin1ToBytes(raw), { year: 2026, referenceDate: { year: 2026, month: 12, day: 3 }, clockOffsetSeconds: off });
+  const rep = C.checkReport(a, { mode: 'file', sourceName: 'x', folder: 'f', createdAt: 'now', clockOffsetSeconds: off });
+  assert.match(rep, /had been reset/);
+  assert.doesNotMatch(rep, /start on computer clock/);
+});

@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.1, 3 December 2026
+
+Fixes from the first download from the lab's sensor (firmware 2000195 v1.3, on a Mac).
+
+- **Column header line no longer fails the check.** The sensor sends `mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct` before the rows. It was listed as a line that could not be read, so every real download failed the accounting check and said not to erase. It is now counted as a column header line.
+- **Reset sensor clock.** A clock that reads 1970 (counting from power-up) is reported as reset. No "Start, corrected" times are given, because today's offset says nothing about the clock when earlier sessions were recorded. Before, every session was "corrected" to 2083.
+- **Sensor clock reply read as year-day-month** when the sensor labels it `yyyy-dd-mm` (as the lab unit does).
+- **Battery reply no longer truncated** ("ery value: 964"). The echoed command is removed only when it is the first line of the reply. Same fix in `moxy_dump.py`.
+
 ## v2.0.0, 2 December 2026
 
 Rewritten from scratch against `REQUIREMENTS.md` (2 December 2026). Replaces v1.1, which copied `moxy_dump.py`'s filtering.

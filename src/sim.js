@@ -171,6 +171,7 @@
     constructor(sensor, options = {}) {
       this.sensor = sensor;
       this.busy = !!options.busy;
+      this.busyTimes = options.busyTimes || 0;   // fail this many opens, then work
       this.info = options.info || { usbVendorId: 0x16c0, usbProductId: 0x0483 };
       this.serial = options.serial || null;
       this.readable = null;
@@ -184,6 +185,10 @@
 
     async open(opts) {
       if (this.busy) throw new DOMException('Failed to open serial port.', 'NetworkError');
+      if (this.busyTimes > 0) {
+        this.busyTimes--;
+        throw new DOMException('Failed to open serial port.', 'NetworkError');
+      }
       if (this.isOpen) throw new DOMException('The port is already open.', 'InvalidStateError');
       if (!this.sensor.alive) throw new DOMException('The device has been lost.', 'NetworkError');
       this.openOptions = opts;
@@ -235,7 +240,7 @@
 
     makePort() {
       const sensor = new SimSensor(this.options.sensor || {});
-      this.port = new SimPort(sensor, { busy: this.options.busy, serial: this });
+      this.port = new SimPort(sensor, { busy: this.options.busy, busyTimes: this.options.busyTimes, info: this.options.info, serial: this });
       return this.port;
     }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.1.1, 3 December 2026
+
+- **Connecting:** if the port will not open, the page tries twice more, one second apart (the computer can hold the port for a moment after the sensor is plugged back in). A port this page itself left open is closed and reopened instead of being reported as in use.
+- The "in use by another program" message now adds what to try next, and says when the chosen port is not a USB port (so probably not the Moxy). The browser's own error and the chosen port's USB ids are written to the console log.
+
 ## v2.1.0, 3 December 2026
 
 Builds on v2.0.1. Checked against a second real download from the lab's sensor (20 November 2026, made with moxy-web v1.2; the file is study data and is not in the repository): 609 lines, 605 data rows, accounting check passed, rows identical to `moxy_dump.py` and to v1.2.

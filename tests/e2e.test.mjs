@@ -215,18 +215,31 @@ test('messages: no port picked, policy, busy, no answer', async () => {
   for (const [opts, re] of [
     [{ pick: 'none', pickDelayMs: 900 }, /^No sensor selected\. Click Connect sensor and choose the Moxy\.$/],
     [{ pick: 'policy' }, /^Your computer's settings block this page from using the sensor\. Ask IT to allow it for this site\.$/],
-    [{ busy: true }, /^The sensor is in use by another program\. Close GoldenCheetah or any virtual machine, then try again\.$/],
+    [{ busy: true }, /^The sensor is in use by another program\. Close GoldenCheetah or any virtual machine, then try again\.\n[\s\S]*close every other tab[\s\S]*Browser message: NetworkError: Failed to open serial port\./],
+    [{ busy: true, info: {} }, /^The sensor is in use by another program\.[\s\S]*not a USB port/],
     [{ sensor: { silent: true } }, /^The sensor did not answer\. Unplug it, press its button once, plug it back in and try again\. Use a data cable, not a charge-only cable\.$/],
   ]) {
     const { page, context } = await openPage({ serial: opts });
     try {
       await ready(page);
       await page.click('#btn-connect');
-      await page.locator('#msg3.error').waitFor({ timeout: 30000 });
+      await page.locator('#msg3.error, #msg3 .error').first().waitFor({ timeout: 30000 });
       assert.match(await msg(page, 'msg3'), re);
     } finally {
       await context.close();
     }
+  }
+});
+
+test('port briefly busy after a replug: connects on a retry', async () => {
+  const { page, context } = await openPage({ serial: { ...sensor(), busyTimes: 1 } });
+  try {
+    await ready(page);
+    await connect(page);
+    assert.match(await msg(page, 'msg3'), /Sensor connected/);
+    assert.match(await page.locator('#console').textContent(), /open attempt 1 failed: NetworkError/);
+  } finally {
+    await context.close();
   }
 });
 

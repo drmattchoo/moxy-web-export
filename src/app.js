@@ -452,8 +452,18 @@
       await link.open();
     } catch (e) {
       st.busy = null;
-      clog('--', `could not open the port: ${e && e.message}`);
-      say('msg3', 'error', e.code === 'policy' ? MSG.serialBlocked : MSG.busy);
+      clog('--', `could not open the port: ${e && (e.detail || e.message)}`);
+      if (e.code === 'policy') say('msg3', 'error', MSG.serialBlocked);
+      else if (!e.isUsb) {
+        say('msg3', [['error', MSG.busy],
+          ['warn', 'The port you chose is not a USB port, so it is probably not the Moxy. Click Connect sensor again and choose the Moxy: ' +
+            'on a Mac its name contains "usbserial"; on Windows it is "USB Serial Port (COM...)".']]);
+      } else {
+        say('msg3', [['error', MSG.busy],
+          ['info', 'If nothing else is open: close every other tab or window that shows this page (including older versions of it), ' +
+            'unplug the sensor for 5 seconds, plug it back in and click Connect sensor again. If it still fails, restart the computer: ' +
+            `a program that stopped responding can keep the port. Then save the console log (step 7) for the maintainer. Browser message: ${e.detail || e.message}`]]);
+      }
       update();
       return;
     }

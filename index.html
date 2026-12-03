@@ -398,7 +398,7 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
   'use strict';
 
   const TOOL_NAME = 'Moxy Data Export';
-  const VERSION = '2.1.0';
+  const VERSION = '2.1.1';
   const TOOL = `${TOOL_NAME} v${VERSION}`;
 
   // Kept word for word from moxy_dump.py v1.0 so files from either tool
@@ -1196,6 +1196,8 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
     eraseWaitMs: 3000,   // wait after cd before exit
     tickMs: 100,
     pauseReportMs: 1000, // pauses longer than this are reported
+    openTries: 3,        // the port can stay busy for a moment after a replug or close
+    openRetryMs: 1000,
   });
 
   class SensorError extends Error {
@@ -1210,7 +1212,6 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
   function openError(e) {
     const name = e && e.name;
     if (name === 'SecurityError' || name === 'NotAllowedError') return new SensorError('policy', e.message, e);
-    if (name === 'NetworkError' || name === 'InvalidStateError') return new SensorError('busy', e.message, e);
     return new SensorError('busy', e && e.message, e);
   }
 
@@ -1241,10 +1242,30 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
     log(dir, text) { this.logFn(dir, text); }
 
     async open() {
-      try {
-        await this.port.open(SERIAL_OPTIONS);
-      } catch (e) {
-        throw openError(e);
+      const info = (this.port.getInfo && this.port.getInfo()) || {};
+      this.isUsb = info.usbVendorId != null;
+      this.log('--', `port chosen: ${this.isUsb ? `USB vendor 0x${info.usbVendorId.toString(16).padStart(4, '0')} product 0x${(info.usbProductId || 0).toString(16).padStart(4, '0')}` : 'not a USB device (no USB vendor id)'}`);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await this.port.open(SERIAL_OPTIONS);
+          break;
+        } catch (e) {
+          const detail = `${e && e.name}: ${e && e.message}`;
+          this.log('--', `open attempt ${attempt} failed: ${detail}`);
+          if (e && e.name === 'InvalidStateError' && attempt === 1) {
+            // Already open in this page (left from an earlier attempt): close and retry.
+            try { await this.port.close(); } catch (x) { this.log('--', `could not close it: ${x && x.message}`); }
+            continue;
+          }
+          if (e && e.name === 'NetworkError' && attempt < this.timing.openTries) {
+            await this.sleep(this.timing.openRetryMs);
+            continue;
+          }
+          const err = openError(e);
+          err.detail = detail;
+          err.isUsb = this.isUsb;
+          throw err;
+        }
       }
       try {
         await this.port.setSignals({ dataTerminalReady: true, requestToSend: true });
@@ -1663,6 +1684,7 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
     constructor(sensor, options = {}) {
       this.sensor = sensor;
       this.busy = !!options.busy;
+      this.busyTimes = options.busyTimes || 0;   // fail this many opens, then work
       this.info = options.info || { usbVendorId: 0x16c0, usbProductId: 0x0483 };
       this.serial = options.serial || null;
       this.readable = null;
@@ -1676,6 +1698,10 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
 
     async open(opts) {
       if (this.busy) throw new DOMException('Failed to open serial port.', 'NetworkError');
+      if (this.busyTimes > 0) {
+        this.busyTimes--;
+        throw new DOMException('Failed to open serial port.', 'NetworkError');
+      }
       if (this.isOpen) throw new DOMException('The port is already open.', 'InvalidStateError');
       if (!this.sensor.alive) throw new DOMException('The device has been lost.', 'NetworkError');
       this.openOptions = opts;
@@ -1727,7 +1753,7 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
 
     makePort() {
       const sensor = new SimSensor(this.options.sensor || {});
-      this.port = new SimPort(sensor, { busy: this.options.busy, serial: this });
+      this.port = new SimPort(sensor, { busy: this.options.busy, busyTimes: this.options.busyTimes, info: this.options.info, serial: this });
       return this.port;
     }
 
@@ -2213,8 +2239,18 @@ window.MOXY_DEMO_LOG = "mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session C
       await link.open();
     } catch (e) {
       st.busy = null;
-      clog('--', `could not open the port: ${e && e.message}`);
-      say('msg3', 'error', e.code === 'policy' ? MSG.serialBlocked : MSG.busy);
+      clog('--', `could not open the port: ${e && (e.detail || e.message)}`);
+      if (e.code === 'policy') say('msg3', 'error', MSG.serialBlocked);
+      else if (!e.isUsb) {
+        say('msg3', [['error', MSG.busy],
+          ['warn', 'The port you chose is not a USB port, so it is probably not the Moxy. Click Connect sensor again and choose the Moxy: ' +
+            'on a Mac its name contains "usbserial"; on Windows it is "USB Serial Port (COM...)".']]);
+      } else {
+        say('msg3', [['error', MSG.busy],
+          ['info', 'If nothing else is open: close every other tab or window that shows this page (including older versions of it), ' +
+            'unplug the sensor for 5 seconds, plug it back in and click Connect sensor again. If it still fails, restart the computer: ' +
+            `a program that stopped responding can keep the port. Then save the console log (step 7) for the maintainer. Browser message: ${e.detail || e.message}`]]);
+      }
       update();
       return;
     }

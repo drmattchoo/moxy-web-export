@@ -30,6 +30,8 @@
     eraseWaitMs: 3000,   // wait after cd before exit
     tickMs: 100,
     pauseReportMs: 1000, // pauses longer than this are reported
+    openTries: 3,        // the port can stay busy for a moment after a replug or close
+    openRetryMs: 1000,
   });
 
   class SensorError extends Error {
@@ -44,7 +46,6 @@
   function openError(e) {
     const name = e && e.name;
     if (name === 'SecurityError' || name === 'NotAllowedError') return new SensorError('policy', e.message, e);
-    if (name === 'NetworkError' || name === 'InvalidStateError') return new SensorError('busy', e.message, e);
     return new SensorError('busy', e && e.message, e);
   }
 
@@ -75,10 +76,30 @@
     log(dir, text) { this.logFn(dir, text); }
 
     async open() {
-      try {
-        await this.port.open(SERIAL_OPTIONS);
-      } catch (e) {
-        throw openError(e);
+      const info = (this.port.getInfo && this.port.getInfo()) || {};
+      this.isUsb = info.usbVendorId != null;
+      this.log('--', `port chosen: ${this.isUsb ? `USB vendor 0x${info.usbVendorId.toString(16).padStart(4, '0')} product 0x${(info.usbProductId || 0).toString(16).padStart(4, '0')}` : 'not a USB device (no USB vendor id)'}`);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await this.port.open(SERIAL_OPTIONS);
+          break;
+        } catch (e) {
+          const detail = `${e && e.name}: ${e && e.message}`;
+          this.log('--', `open attempt ${attempt} failed: ${detail}`);
+          if (e && e.name === 'InvalidStateError' && attempt === 1) {
+            // Already open in this page (left from an earlier attempt): close and retry.
+            try { await this.port.close(); } catch (x) { this.log('--', `could not close it: ${x && x.message}`); }
+            continue;
+          }
+          if (e && e.name === 'NetworkError' && attempt < this.timing.openTries) {
+            await this.sleep(this.timing.openRetryMs);
+            continue;
+          }
+          const err = openError(e);
+          err.detail = detail;
+          err.isUsb = this.isUsb;
+          throw err;
+        }
       }
       try {
         await this.port.setSignals({ dataTerminalReady: true, requestToSend: true });

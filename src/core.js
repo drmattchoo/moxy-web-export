@@ -18,7 +18,7 @@
   'use strict';
 
   const TOOL_NAME = 'Moxy Data Export';
-  const VERSION = '2.1.0';
+  const VERSION = '2.1.1';
   const TOOL = `${TOOL_NAME} v${VERSION}`;
 
   // Kept word for word from moxy_dump.py v1.0 so files from either tool

@@ -123,3 +123,30 @@ test('erase: wake, cd, wait, exit', async () => {
   assert.equal(Buffer.from(again.bytes).toString('latin1'), '\r\n\r\n>');
   await link.close();
 });
+
+test('open: retries while the port is briefly busy, then works', async () => {
+  const sensor = new SimSensor({ log: LOG });
+  const lines = [];
+  const link = new SensorLink(new SimPort(sensor, { busyTimes: 2 }), { timing: { ...FAST, openRetryMs: 10 }, log: (d, t) => lines.push(t) });
+  await link.open();
+  assert.ok(await link.wake());
+  assert.equal(lines.filter((l) => /open attempt \d failed: NetworkError/.test(l)).length, 2);
+  assert.ok(lines.some((l) => /port chosen: USB vendor 0x16c0 product 0x0483/.test(l)));
+  await link.close();
+});
+
+test('open: gives up after 3 tries with the browser message; notes a non-USB port', async () => {
+  const sensor = new SimSensor({ log: LOG });
+  const link = new SensorLink(new SimPort(sensor, { busy: true, info: {} }), { timing: { ...FAST, openRetryMs: 10 } });
+  await assert.rejects(link.open(), (e) => e.code === 'busy' && /NetworkError: Failed to open serial port/.test(e.detail) && e.isUsb === false);
+});
+
+test('open: a port this page left open is closed and reopened', async () => {
+  const sensor = new SimSensor({ log: LOG });
+  const port = new SimPort(sensor);
+  await port.open({ baudRate: 115200 });
+  const link = new SensorLink(port, { timing: FAST });
+  await link.open();
+  assert.ok(await link.wake());
+  await link.close();
+});

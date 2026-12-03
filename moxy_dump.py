@@ -80,8 +80,13 @@ def command(ser: serial.Serial, cmd: str, timeout: float = 3.0) -> str:
     ser.flush()
     raw = read_until_prompt(ser, timeout)
     txt = raw.decode("ascii", errors="replace")
-    # strip echoed command and trailing prompt
-    txt = txt.replace(cmd, "", 1).rstrip(">").strip()
+    # Remove the echoed command only when it is the reply's first line;
+    # replacing it anywhere turned "battery value: 964" into "ery value: 964".
+    txt = txt.lstrip(" \t\r\n>")
+    first, sep, rest = txt.partition("\n")
+    if first.strip() == cmd:
+        txt = rest
+    txt = txt.rstrip(">").strip()
     return txt
 
 

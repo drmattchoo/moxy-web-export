@@ -1,8 +1,10 @@
 node_modules/
-tests/expected/
 .DS_Store
 __pycache__/
 .venv/
-# diagnostic downloads and exports contain participant data: never commit
-probe_*/
+# Real downloads and exports contain participant data: never commit them.
+tests/real/
 moxy_export/
+raw_gd_*.txt
+device_info_*.txt
+*_reprocessed_*/

@@ -133,7 +133,7 @@ test('real path with simulated sensor: files match core, erase guarded and works
     for (const s of a.sessions) assert.equal(get(new RegExp(s.fileName))[1].toString('utf8'), core.sessionCsv(s, fw));
     assert.equal(get(/all_rows_/)[1].toString('utf8'), core.allRowsCsv(a, fw));
     const info = get(/device_info_/)[1].toString('utf8').split('\n');
-    assert.deepEqual(info.map((l) => l.split(':')[0]).slice(0, 9), ['firmware', ' LUT Part Number', 'device_clock', '2026-11-20 12', 'battery', 'battery state', 'update_mode', 'port', 'script']);
+    assert.deepEqual(info.map((l) => l.split(':')[0]).slice(0, 9), ['firmware', ' LUT Part Number', 'device_clock', '2026-20-11 12', 'battery', 'battery state', 'update_mode', 'port', 'script']);
     assert.match(info.join('\n'), /clock_offset_seconds: \+20\n$/);
     assert.match(info.join('\n'), /port: USB vendor 0x16c0 product 0x0483/);
     const report = get(/check_report_/)[1].toString('utf8');

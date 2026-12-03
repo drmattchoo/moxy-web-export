@@ -30,7 +30,7 @@ test('opens 115200 8N1 with DTR and RTS, wakes, reads info, downloads every byte
   assert.ok(await link.wake());
   assert.equal((await link.command('ver')).text, 'FW Part Number: 1234567 v1.3\n LUT Part Number: SIM0000 v0.0.4');
   assert.equal((await link.command('batt')).text, 'battery value: 1008\nbattery state: BATTERY_GOOD', 'no echo: nothing cut off');
-  assert.match((await link.command('time')).text, /^yyyy-dd-mm hour:min:sec\n\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2}$/);
+  assert.match((await link.command('time')).text, /^yyyy-dd-mm hour:min:sec\n\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}:\d{2}$/);
   const r = await dl(link);
   assert.equal(r.reason, 'prompt');
   assert.ok(r.endedWithPrompt);

@@ -72,11 +72,11 @@
 
     clock() {
       if (this.o.timeReply != null) return this.o.timeReply;
-      // As the lab's sensor: a label line (which says yyyy-dd-mm, but the
-      // value is year-month-day), then the time, not zero-padded.
+      // As the lab's sensor on 3 December 2026: a label line, then
+      // year-day-month and the time, e.g. "2026-3-12 13:37:50" for 3 December.
       const d = new Date(Date.now() + this.o.clockOffsetSeconds * 1000);
       const p = (n) => String(n).padStart(2, '0');
-      return `yyyy-dd-mm hour:min:sec\r\n${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+      return `yyyy-dd-mm hour:min:sec\r\n${d.getFullYear()}-${d.getDate()}-${d.getMonth() + 1} ` +
         `${d.getHours()}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
     }
 

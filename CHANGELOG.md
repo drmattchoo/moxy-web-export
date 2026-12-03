@@ -2,15 +2,23 @@
 
 ## v2.1.0, 3 December 2026
 
-Checked against a real download from the lab's sensor (20 November 2026, made with moxy-web v1.2; the file itself is study data and is not in the repository).
+Builds on v2.0.1. Checked against a second real download from the lab's sensor (20 November 2026, made with moxy-web v1.2; the file is study data and is not in the repository): 609 lines, 605 data rows, accounting check passed, rows identical to `moxy_dump.py` and to v1.2.
 
-- **Fixed:** the sensor's column header line (`mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct`) was listed as a line that could not be read, because "SmO2" contains a digit. Every real download would have failed the accounting check and blocked erase. It is now its own line kind, counted and shown in the check report.
-- **Fixed:** sensor replies are no longer cut. The sensor does not echo commands; removing the first copy of the command text anywhere in the reply (as `moxy_dump.py` does) turned `battery value: 1008` into `ery value: 1008`. An echo is now removed only when it is the whole first line.
-- Clock differences over an hour are shown in hours ("the sensor is 6.5 hours behind the computer").
-- Gaps inside sessions (no rows stored for longer than twice the usual 2 s) are counted on screen and listed in the check report.
-- The simulated sensor and the demo data now follow the real layout: no echo, leading CR LF, header line, five fields with Session Ct, the real `time`, `batt` and `um` reply layouts, gaps inside recordings.
+- Gaps inside sessions (no rows stored for longer than twice the usual 2 s) are counted on screen and listed in the check report. The 20 November download had 36.
+- The check report shows the sensor's column header line.
+- Clock differences over an hour are shown in hours.
+- The simulated sensor and the demo data follow the real layout: no echo, leading CR LF, column header line, five fields with Session Ct, the real `time`, `batt` and `um` reply layouts, gaps inside recordings.
 - New synthetic fixture `tests/fixtures/realformat.txt` with the real file's structure, and `tests/real.test.mjs`, which checks every real download placed in the git-ignored `tests/real/` folder.
-- On the real download: 609 lines, 605 data rows, accounting check passed, rows identical to `moxy_dump.py` and to v1.2.
+- Known issue: the two real clock readings disagree on the order of day and month (see README, "Seen in real downloads").
+
+## v2.0.1, 3 December 2026
+
+Fixes from the first download from the lab's sensor (firmware 2000195 v1.3, on a Mac).
+
+- **Column header line no longer fails the check.** The sensor sends `mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct` before the rows. It was listed as a line that could not be read, so every real download failed the accounting check and said not to erase. It is now counted as a column header line.
+- **Reset sensor clock.** A clock that reads 1970 (counting from power-up) is reported as reset. No "Start, corrected" times are given, because today's offset says nothing about the clock when earlier sessions were recorded. Before, every session was "corrected" to 2083.
+- **Sensor clock reply read as year-day-month** when the sensor labels it `yyyy-dd-mm` (as the lab unit does).
+- **Battery reply no longer truncated** ("ery value: 964"). The echoed command is removed only when it is the first line of the reply. Same fix in `moxy_dump.py`.
 
 ## v2.0.0, 2 December 2026
 

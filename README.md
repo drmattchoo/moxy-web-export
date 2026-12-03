@@ -139,18 +139,21 @@ From `moxy_dump.py` v1.0 and GoldenCheetah's `MoxyDevice.cpp`, checked against o
 - `gd`: every byte is kept. The download ends when the data so far ends with `>` **and** then 3 s pass with nothing new (Advanced), or after 20 s of silence without a `>` (reported as incomplete), or on unplug, or Stop. Data arriving after an apparent end is kept and reported. Pauses over 1 s are reported.
 - Log lines: `M-D,h:m:s,SmO2_live,SmO2_avg,THb,lap[,extra]`, month-day only, not zero-padded; a ring buffer, so out of time order.
 
-### Seen in the real download (20 November 2026)
+### Seen in real downloads (20 November and 3 December 2026)
 
 - Firmware reply: `FW Part Number: 2000195 v1.3` / ` LUT Part Number: SN0705 v0.0.4` (two lines). USB vendor 0x0403, product 0x6015 (an FTDI USB-serial chip).
-- **No echo.** The `gd` reply starts with CR LF, then a **column header line** `mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct`, then the data lines (CR LF), a blank line and `>`. Other replies are not echoed either: `moxy_dump.py` cut "batt" out of `battery value: 1008` and wrote `ery value: 1008`; this tool keeps the reply whole.
+- **No echo.** The `gd` reply starts with CR LF, then a **column header line** `mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct`, then the data lines (CR LF), a blank line and `>`. Other replies are not echoed either: `moxy_dump.py` cut "batt" out of `battery value: …` and wrote `ery value: …` (fixed in v2.0.1, also in `moxy_dump.py`).
 - Five fields after the time: SmO2 Live, SmO2 Averaged (equal to Live in update mode 2, "No Smooth"), THb, Lap, **Session Ct**. In the CSV files the fifth is the `extra` column.
-- `time` reply: a label line `yyyy-dd-mm hour:min:sec`, then e.g. `2026-11-20 8:56:16`. Despite the label, the value is **year-month-day** (20 November was the download date); the hour is not zero-padded.
-- `batt`: `battery value: 1008` / `battery state: BATTERY_GOOD`. `um`: `Update Mode: 2 (No Smooth)`.
-- Rows are 2 s apart, in time order, with gaps of seconds to minutes inside recordings (36 gaps in 605 rows). v1.2 read the sensor twice in that connection and got identical bytes, so the gaps are in the sensor's memory, and a second `gd` in one connection worked (open question 4).
-- 19,915 bytes; no early `>` and no pause over 1 s during the transfer.
+- `batt`: `battery value: …` / `battery state: …` (BATTERY_GOOD, BATTERY_OK). `um`: `Update Mode: 2 (No Smooth)`.
+- Rows are 2 s apart, in time order, with gaps of seconds to minutes inside recordings (36 gaps in 605 rows on 20 November). v1.2 read the sensor twice in that connection and got identical bytes, so the gaps are in the sensor's memory, and a second `gd` in one connection worked (open question 4).
+- **`time` reply, and a conflict.** The reply is a label line `yyyy-dd-mm hour:min:sec`, then the date and time, not zero-padded. A reset clock reads from `1970-1-1`.
+  - On 3 December it read `2026-3-12 13:37:50`: year-**day-month**, as labelled (10 s off the computer).
+  - On 20 November it read `2026-11-20 8:56:16`: year-**month-day** (that was the download date), which is not a date when read as labelled.
+  - The tool reads the clock as labelled (year-day-month) and treats the 20 November form as unreadable, showing the raw reply. Between the two readings the clock was reset and set again, so the day and month may have been stored the other way round. The data rows of 20 November are month-day (`11-18`), like the November clock. **If rows recorded after the clock was set on 3 December come out day-month (`3-12` for 3 December), they would be dated wrongly (12 March), and nothing in the file would show it.** Check with a short test recording (see Known gaps).
 
 ## Known gaps
 
-- **One real download checked** (20 November 2026): 609 lines, 605 data rows, all accounted for, rows identical to `moxy_dump.py` and to moxy-web v1.2. That download holds **no rows dated 28 October** (27 October: 70 rows; 18 November: 535 rows), so the section 14 acceptance test needs the download that did contain 28 October rows, if there was one.
-- Erase has not been tried on the real sensor with this version, and real-sensor tests with this version on a Mac and on Windows (T8) have not been done.
+- **Day and month order after the 3 December clock setting is unconfirmed** (see above). Before testing participants: make a short test recording, download it, and check that the rows per day show today's date. If they show a date with day and month swapped, reset the sensor clock and tell the maintainer; do not use the export.
+- **Two real downloads checked.** The 20 November download: 609 lines, 605 data rows, all accounted for, rows identical to `moxy_dump.py` and to moxy-web v1.2. It holds **no rows dated 28 October** (27 October: 70 rows; 18 November: 535 rows), so the section 14 acceptance test needs the download that did contain 28 October rows, if there was one.
+- Erase has not been tried on the real sensor with this version, and real-sensor tests with this version on Windows (T8) have not been done.
 - Any line in the download that contains digits but is not a readable data row or the column header blocks erase until the tool learns that line.

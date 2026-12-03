@@ -15,6 +15,7 @@ const csvRows = (a) => a.rows.map((r) => [r.date, r.time, ...r.fields].join(',')
 
 test('every line is classified and the kinds add up (C2)', () => {
   for (const [name, year, ref] of [
+    ['realformat.txt', 2026, { year: 2026, month: 11, day: 20 }],
     ['ringbuffer.txt', 2026, { year: 2026, month: 11, day: 20 }],
     ['rollover.txt', 2027, { year: 2027, month: 1, day: 2 }],
     ['edgecases.txt', 2026, { year: 2026, month: 11, day: 20 }],
@@ -41,6 +42,7 @@ test('line kinds', () => {
   assert.equal(k('gd'), 'echo');
   assert.equal(k('>gd'), 'echo');
   assert.equal(k('ERR'), 'other');
+  assert.equal(k('mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct'), 'header');
   assert.equal(k('Moxy 2'), 'rejected');
   assert.equal(k('10-27,9:5:3,61,62,12.31,0'), 'data');
 });
@@ -230,4 +232,25 @@ test('sensor clock reply (12)', () => {
   assert.ok(C.clockOk(120));
   assert.ok(!C.clockOk(121));
   assert.equal(C.cleanReply('ver\r\nFW 1\r\nSN 2\r\n>', 'ver'), 'FW 1\nSN 2');
+  // the lab's sensor does not echo; a reply starting with the command's letters is kept whole
+  assert.equal(C.cleanReply('\r\nbattery value: 1008\r\nbattery state: BATTERY_GOOD\r\n>', 'batt'), 'battery value: 1008\nbattery state: BATTERY_GOOD');
+  // the real time reply: a label that says yyyy-dd-mm, then year-month-day
+  const pc = new Date(2026, 10, 20, 15, 26, 3);
+  assert.equal(C.clockOffsetSeconds('yyyy-dd-mm hour:min:sec\n2026-11-20 8:56:16', pc), -23387);
+  assert.equal(C.describeOffset(-23388), 'the sensor is 6.5 hours behind the computer');
+});
+
+test('real layout: header line, no echo, 5 fields, gaps inside sessions', () => {
+  const a = C.analyse(bytes(fixture('realformat.txt')), { year: 2026, referenceDate: { year: 2026, month: 11, day: 20 } });
+  assert.equal(a.counts.header, 1);
+  assert.equal(a.counts.rejected, 0);
+  assert.equal(a.counts.data, 605);
+  assert.deepEqual(a.sessions.map((s) => s.rows.length), [70, 535]);
+  assert.equal(C.accounting(a, { allRows: 605, sessionRows: 605, rawOk: true }).ok, true);
+  assert.equal(a.gaps.interval, 2);
+  assert.ok(a.gaps.list.length > 5);
+  assert.equal(a.gaps.list[0].after, '2026-10-27 09:06:11');
+  const report = C.checkReport(a, { mode: 'file', firmware: 'x', sourceName: 'r', folder: 'f', createdAt: 't', written: null, files: [] });
+  assert.match(report, /Column header from the sensor\n-+\n  line 2: mm-dd,hh:mm:ss,SmO2 Live/);
+  assert.match(report, /Gaps inside sessions \(\d+\)/);
 });

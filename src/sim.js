@@ -37,7 +37,8 @@
    *   firmware      reply to ver (may contain \r\n)
    *   clockOffsetSeconds  sensor clock minus real time
    *   battery, updateMode
-   *   banner        a line sent before the gd echo (demo: "Simulated sensor")
+   *   banner        a line sent first in the gd reply (demo: "Simulated sensor")
+   *   echo          echo each command (the lab's sensor does not; default false)
    *   silent        never answer
    *   pauseAt, pauseMs           pause mid-download at this fraction (0..1)
    *   earlyPromptAt, earlyPromptMs  send ">" mid-download, then pause
@@ -50,9 +51,11 @@
   class SimSensor {
     constructor(options = {}) {
       this.o = Object.assign({
-        log: '', firmware: 'Moxy Monitor FW 2.1.7\r\nSN 00000 HW rev C',
-        clockOffsetSeconds: -190, battery: 'Battery 3.98 V (87%)', updateMode: 'Update mode 2 (2 s)',
-        banner: null, silent: false,
+        // Reply layouts follow a real download from the lab's sensor
+        // (20 November 2026); the part numbers here are invented.
+        log: '', firmware: 'FW Part Number: 1234567 v1.3\r\n LUT Part Number: SIM0000 v0.0.4',
+        clockOffsetSeconds: -190, battery: 'battery value: 1008\r\nbattery state: BATTERY_GOOD',
+        updateMode: 'Update Mode: 2 (No Smooth)', banner: null, silent: false, echo: false,
         pauseAt: null, pauseMs: 6000, earlyPromptAt: null, earlyPromptMs: 1500, unplugAt: null, noEndPrompt: false,
         chunkMin: 16, chunkMax: 700, delayMin: 1, delayMax: 20, seed: 7, timeReply: null,
       }, options);
@@ -69,8 +72,12 @@
 
     clock() {
       if (this.o.timeReply != null) return this.o.timeReply;
+      // As the lab's sensor: a label line (which says yyyy-dd-mm, but the
+      // value is year-month-day), then the time, not zero-padded.
       const d = new Date(Date.now() + this.o.clockOffsetSeconds * 1000);
-      return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${d.getMinutes()}:${d.getSeconds()}`;
+      const p = (n) => String(n).padStart(2, '0');
+      return `yyyy-dd-mm hour:min:sec\r\n${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+        `${d.getHours()}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
     }
 
     receive(bytes) {
@@ -88,7 +95,8 @@
 
     async handle(cmd) {
       if (this.o.silent || !this.alive) return;
-      const reply = (body) => this.send(enc(`${cmd}\r\n${body}${body ? '\r\n' : ''}>`));
+      const echo = this.o.echo ? cmd : '';
+      const reply = (body) => this.send(enc(`${echo}\r\n${body}${body ? '\r\n' : ''}>`));
       switch (cmd) {
         case '': return this.send(enc('\r\n>'));
         case 'ver': return reply(this.o.firmware);
@@ -100,7 +108,7 @@
           this.log = new Uint8Array(0);
           this.erased = true;
           return reply('Memory cleared');
-        case 'exit': return this.send(enc('exit\r\nbye\r\n'));
+        case 'exit': return this.send(enc(`${echo}\r\n`));
         default: return reply('?');
       }
     }
@@ -116,8 +124,9 @@
     }
 
     async download() {
-      // Demo banner first, so even the raw file's first line says it is simulated.
-      const head = enc(`${this.o.banner ? this.o.banner + '\r\n' : ''}gd\r\n`);
+      // Demo banner first, so even the raw file's first line says it is
+      // simulated. The real sensor starts its reply with CR LF, no echo.
+      const head = enc(`${this.o.banner ? this.o.banner + '\r\n' : ''}${this.o.echo ? 'gd' : ''}\r\n`);
       const body = this.log;
       const tail = enc('\r\n>');
       await this.send(head);

@@ -18,6 +18,9 @@ function line(t, i, style = 'plain') {
   const lap = String(Math.floor(i / 150));
   const stamp = `${t.getUTCMonth() + 1}-${t.getUTCDate()},${t.getUTCHours()}:${t.getUTCMinutes()}:${t.getUTCSeconds()}`;
   switch (style) {
+    // The lab's sensor (real download, 20 November 2026): SmO2 Live, SmO2
+    // Averaged (equal in update mode 2, "No Smooth"), THb, Lap, Session Ct.
+    case 'real': return `${stamp},${live},${live},${thb},${lap},${861 + Math.floor(i / 150)}`;
     case 'extra': return `${stamp},${live},${avg},${thb},${lap},${i % 3}`;       // 5 fields
     case 'long': return `${stamp},${live},${avg},${thb},${lap},7,99`;             // 6 fields
     case 'few': return `${stamp},${live},${avg},${thb}`;                          // 3 fields
@@ -42,6 +45,10 @@ function session(start, n, { step = 2, styles = {}, gaps = {} } = {}) {
 }
 
 const D = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+const HEADER = 'mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct';
+const REAL = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [i, 'real']));
+// Gaps of a few seconds to minutes inside a recording, as in the real file.
+const HOLES = { 12: 19, 20: 13, 23: 4, 36: 384 - 2, 45: 30, 48: 115, 110: 8, 140: 36, 300: 209 };
 const dump = (lines, { echo = true, prompt = true } = {}) =>
   (echo ? 'gd\r\n' : '') + lines.map((l) => l + '\r\n').join('') + (prompt ? '\r\n>' : '');
 
@@ -52,18 +59,28 @@ function write(rel, text) {
   console.log(`wrote ${rel} (${text.length} bytes)`);
 }
 
-// Demo mode: realistic, no damaged lines. Includes a short recording on
-// 28 October, the case behind the known problem (requirements 14).
+// Demo mode: the real sensor's layout (header line, time order, gaps
+// inside recordings), invented values. Includes a short recording on
+// 28 October (requirements 14). The simulator adds the leading CR LF and
+// the final prompt.
 function demo() {
-  const a = session(D(2026, 10, 27, 9, 5, 1), 540, { styles: { 13: 'extra' } });
-  const b = session(D(2026, 10, 27, 14, 20, 0), 420, { styles: { 7: 'extra', 31: 'quoted' } });
-  const short = session(D(2026, 10, 28, 8, 0, 0), 24);
-  const c = session(D(2026, 10, 28, 16, 2, 10), 450);
-  const d = session(D(2026, 11, 18, 10, 30, 0), 600, { styles: { 21: 'extra' } });
-  // Ring buffer: the write position has wrapped, so newer data comes first.
-  const lines = [...d.slice(300), ',,,,,', ...short, ' ,,,,,', ...c, ',,,,,',
-    ...a, ' ,,,,,', ...b, ',,,,,', ...d.slice(0, 300)];
+  const o = { styles: REAL, gaps: HOLES };
+  const a = session(D(2026, 10, 27, 9, 5, 1), 540, o);
+  const b = session(D(2026, 10, 27, 14, 20, 0), 420, o);
+  const short = session(D(2026, 10, 28, 8, 0, 0), 24, { styles: REAL });
+  const c = session(D(2026, 10, 28, 16, 2, 10), 450, o);
+  const d = session(D(2026, 11, 18, 10, 30, 0), 600, o);
+  const lines = [HEADER, ...a, ...b, ...short, ...c, ...d];
   write('src/demo-log.txt', lines.map((l) => l + '\r\n').join(''));
+}
+
+// The exact structure of the real download of 20 November 2026 (leading
+// CR LF, column header, CR LF lines, blank line, ">"), with invented values.
+// The real file itself holds study data and is not committed.
+function realformat() {
+  const a = session(D(2026, 10, 27, 9, 5, 49), 70, { styles: REAL, gaps: HOLES });
+  const b = session(D(2026, 11, 18, 7, 45, 39), 535, { styles: REAL, gaps: HOLES });
+  write('tests/fixtures/realformat.txt', '\r\n' + [HEADER, ...a, ...b].map((l) => l + '\r\n').join('') + '\r\n>');
 }
 
 // Out-of-order ring buffer with every awkward case. "Today" in the tests
@@ -140,6 +157,7 @@ function noprompt() {
 }
 
 demo();
+realformat();
 ringbuffer();
 rollover();
 edgecases();

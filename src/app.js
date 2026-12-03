@@ -750,6 +750,7 @@
     if (shortN) notes.push(`${shortN} short session${shortN === 1 ? '' : 's'} (under ${r.settings.minRows} rows) ${shortN === 1 ? 'was' : 'were'} exported as well, with "_short" in the file name.`);
     if (a.moreLines.length) notes.push(`${a.moreLines.length} rows had more than 5 fields after the time; the extra fields are in the all-rows file (column more_fields).`);
     if (a.strayLines.length) notes.push(`${a.strayLines.length} rows started with a stray ">"; they were read normally.`);
+    if (a.gaps.list.length) notes.push(`${a.gaps.list.length} gap${a.gaps.list.length === 1 ? '' : 's'} inside sessions where the sensor holds no rows (rows are normally ${a.gaps.interval} s apart; longest ${C.formatDuration(Math.round(a.gaps.longest))}). Listed in the check report.`);
     if (a.duplicates) notes.push(`${a.duplicates} rows have the same time as the row before; all were kept.`);
     if (r.download && r.download.afterEnd.length) notes.push(`The sensor sent more data after an apparent end (${r.download.afterEnd.length} time${r.download.afterEnd.length === 1 ? '' : 's'}). All of it was kept.`);
     if (r.download && r.download.pauses.length) notes.push(`The sensor paused ${r.download.pauses.length} time${r.download.pauses.length === 1 ? '' : 's'} during the download (longest ${(Math.max(...r.download.pauses.map((p) => p.ms)) / 1000).toFixed(1)} s).`);

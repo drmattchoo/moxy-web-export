@@ -16,7 +16,7 @@ import { root, fixture } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const C = require('../src/core.js');
-const FW = 'Moxy Monitor FW 2.1.7\nSN 00000 HW rev C';
+const FW = 'FW Part Number: 1234567 v1.3\n LUT Part Number: SIM0000 v0.0.4';
 
 function reference(file, year, cutoff) {
   const out = execFileSync('python3', ['-I', path.join(root, 'tests/parity_ref.py'),
@@ -26,6 +26,7 @@ function reference(file, year, cutoff) {
 
 const CASES = [
   ['src/demo-log.txt', 2026, { year: 2026, month: 12, day: 2 }],
+  ['tests/fixtures/realformat.txt', 2026, { year: 2026, month: 11, day: 20 }],
   ['tests/fixtures/ringbuffer.txt', 2026, { year: 2026, month: 11, day: 20 }],
   ['tests/fixtures/rollover.txt', 2027, { year: 2027, month: 1, day: 2 }],
   ['tests/fixtures/edgecases.txt', 2026, { year: 2026, month: 11, day: 20 }],

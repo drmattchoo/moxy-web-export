@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.0, 3 December 2026
+
+Checked against a real download from the lab's sensor (20 November 2026, made with moxy-web v1.2; the file itself is study data and is not in the repository).
+
+- **Fixed:** the sensor's column header line (`mm-dd,hh:mm:ss,SmO2 Live,SmO2 Averaged,THb,Lap,Session Ct`) was listed as a line that could not be read, because "SmO2" contains a digit. Every real download would have failed the accounting check and blocked erase. It is now its own line kind, counted and shown in the check report.
+- **Fixed:** sensor replies are no longer cut. The sensor does not echo commands; removing the first copy of the command text anywhere in the reply (as `moxy_dump.py` does) turned `battery value: 1008` into `ery value: 1008`. An echo is now removed only when it is the whole first line.
+- Clock differences over an hour are shown in hours ("the sensor is 6.5 hours behind the computer").
+- Gaps inside sessions (no rows stored for longer than twice the usual 2 s) are counted on screen and listed in the check report.
+- The simulated sensor and the demo data now follow the real layout: no echo, leading CR LF, header line, five fields with Session Ct, the real `time`, `batt` and `um` reply layouts, gaps inside recordings.
+- New synthetic fixture `tests/fixtures/realformat.txt` with the real file's structure, and `tests/real.test.mjs`, which checks every real download placed in the git-ignored `tests/real/` folder.
+- On the real download: 609 lines, 605 data rows, accounting check passed, rows identical to `moxy_dump.py` and to v1.2.
+
 ## v2.0.0, 2 December 2026
 
 Rewritten from scratch against `REQUIREMENTS.md` (2 December 2026). Replaces v1.1, which copied `moxy_dump.py`'s filtering.
